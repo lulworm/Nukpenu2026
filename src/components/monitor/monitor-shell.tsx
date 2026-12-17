@@ -8,6 +8,7 @@ import type { Profile } from "@/lib/types";
 const NAV = [
   { href: "/monitor", label: "Dashboard" },
   { href: "/monitor/incidents", label: "Incidents" },
+  { href: "/account", label: "Account" },
 ];
 
 export function MonitorShell({

@@ -9,6 +9,7 @@ const NAV = [
   { href: "/cluster", label: "Centres" },
   { href: "/cluster/queue", label: "Approve" },
   { href: "/cluster/incidents", label: "Incidents" },
+  { href: "/account", label: "Account" },
 ];
 
 export function ClusterShell({

@@ -9,6 +9,7 @@ const NAV = [
   { href: "/coordinator", label: "Overview" },
   { href: "/coordinator/agents", label: "Agents" },
   { href: "/monitor", label: "Monitor" },
+  { href: "/account", label: "Account" },
 ];
 
 export function CoordinatorShell({

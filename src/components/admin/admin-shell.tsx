@@ -10,6 +10,7 @@ import {
   Monitor,
   Search,
   Settings,
+  UserRound,
   Users,
   Vote,
   type LucideIcon,
@@ -48,6 +49,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/settings", label: "Settings", icon: Settings },
       { href: "/admin/audit", label: "Audit log", icon: ClipboardList },
+      { href: "/account", label: "My account", icon: UserRound },
     ],
   },
 ];
@@ -90,7 +92,11 @@ export function AdminShell({
     <div className="flex min-h-dvh bg-ndc-mist">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-ndc-green-deep text-white lg:flex">
         <div className="border-b border-white/10 px-5 py-5">
-          <div className="flex items-center gap-3">
+          <Link
+            href="/account"
+            className="flex items-center gap-3 rounded-xl outline-none ring-white/30 transition hover:bg-white/5 focus-visible:ring-2"
+            title="Edit personal settings"
+          >
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-ndc-red text-sm font-bold">
               {initials(profile.full_name)}
             </div>
@@ -102,7 +108,7 @@ export function AdminShell({
                 {roleLabel(profile.role)} · {profile.agent_code}
               </p>
             </div>
-          </div>
+          </Link>
         </div>
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">

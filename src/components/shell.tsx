@@ -131,12 +131,16 @@ export function DesktopShell({
             </h1>
           </div>
           <div className="flex items-center gap-3">
-            <div className="text-right text-sm">
+            <Link
+              href="/account"
+              className="text-right text-sm hover:opacity-90"
+              title="Edit personal settings"
+            >
               <p className="font-medium">{profile.full_name}</p>
               <p className="text-white/70">
                 {profile.role.replaceAll("_", " ")} · {profile.agent_code}
               </p>
-            </div>
+            </Link>
             <Button
               variant="ghost"
               size="sm"

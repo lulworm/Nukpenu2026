@@ -11,6 +11,7 @@ const NAV = [
   { href: "/agent/booklets", label: "Booklets" },
   { href: "/agent/count", label: "Count" },
   { href: "/agent/report", label: "Report" },
+  { href: "/account", label: "Account" },
 ];
 
 export function AgentShell({
