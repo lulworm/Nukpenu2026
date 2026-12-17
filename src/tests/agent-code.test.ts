@@ -2,29 +2,45 @@ import { describe, expect, it } from "vitest";
 import { generateAgentCode } from "@/lib/agent-code";
 
 describe("generateAgentCode", () => {
-  it("sequences admin codes", () => {
-    expect(
-      generateAgentCode({ role: "admin", existingCodes: ["ADM-001"] }),
-    ).toBe("ADM-002");
+  it("starts at 001 when none exist", () => {
+    expect(generateAgentCode({ role: "admin", existingCodes: [] })).toBe(
+      "ADM-001",
+    );
   });
 
-  it("uses centre code for polling agents", () => {
+  it("increments from the highest existing code for that role", () => {
+    expect(
+      generateAgentCode({
+        role: "admin",
+        existingCodes: ["ADM-001", "ADM-003", "COO-001"],
+      }),
+    ).toBe("ADM-004");
+  });
+
+  it("sequences polling agents independently", () => {
     expect(
       generateAgentCode({
         role: "polling_agent",
-        existingCodes: [],
-        centreCode: "ASH-01",
+        existingCodes: ["PA-001", "PA-002", "CA-001"],
       }),
-    ).toBe("PA-ASH-01");
+    ).toBe("PA-003");
   });
 
-  it("uses cluster number for cluster agents", () => {
+  it("sequences cluster agents independently", () => {
     expect(
       generateAgentCode({
         role: "cluster_agent",
-        existingCodes: ["CA-3"],
-        clusterNumber: 3,
+        existingCodes: ["CA-009"],
       }),
-    ).toBe("CA-3-2");
+    ).toBe("CA-010");
+  });
+
+  it("ignores non-sequential legacy codes for the same prefix", () => {
+    expect(
+      generateAgentCode({
+        role: "polling_agent",
+        existingCodes: ["PA-ASH-01", "PA-002"],
+      }),
+    ).toBe("PA-003");
   });
 });

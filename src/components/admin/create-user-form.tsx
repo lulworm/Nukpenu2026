@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { generateAgentCode, roleLabel } from "@/lib/agent-code";
 import { Button } from "@/components/ui/button";
@@ -38,14 +38,18 @@ export function CreateUserForm({
   onCreated?: (account: CreatedAccount) => void;
 }) {
   const [role, setRole] = useState<AppRole>(allowedRoles[0]);
-  const [agentCode, setAgentCode] = useState("");
   const [fullName, setFullName] = useState("");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState("Pass1234");
   const [existingCodes, setExistingCodes] = useState<string[]>([]);
+  const [codesLoaded, setCodesLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [codeTouched, setCodeTouched] = useState(false);
+
+  const agentCode = useMemo(
+    () => generateAgentCode({ role, existingCodes }),
+    [role, existingCodes],
+  );
 
   useEffect(() => {
     const supabase = createClient();
@@ -55,23 +59,15 @@ export function CreateUserForm({
         .select("agent_code");
       if (profileError) {
         setError(profileError.message);
+        setCodesLoaded(true);
         return;
       }
       setExistingCodes(
         (profileRows ?? []).map((row) => String(row.agent_code ?? "")),
       );
+      setCodesLoaded(true);
     })();
   }, []);
-
-  useEffect(() => {
-    if (codeTouched) return;
-    setAgentCode(generateAgentCode({ role, existingCodes }));
-  }, [role, existingCodes, codeTouched]);
-
-  function onRoleChange(nextRole: AppRole) {
-    setRole(nextRole);
-    setCodeTouched(false);
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -83,7 +79,6 @@ export function CreateUserForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          agentCode,
           fullName,
           role,
           password,
@@ -100,8 +95,7 @@ export function CreateUserForm({
       notify("success", "Account created", createdCode);
       setExistingCodes((prev) => [...prev, createdCode]);
       setFullName("");
-      setPassword("");
-      setCodeTouched(false);
+      setPassword("Pass1234");
       if (data.id && data.agentCode) {
         onCreated?.({
           id: data.id,
@@ -132,8 +126,8 @@ export function CreateUserForm({
         Create account
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        Assign a role here. Field posts for cluster and polling agents are set
-        later from Agents.
+        Pick a role — the agent code is assigned automatically and cannot be
+        changed.
       </p>
       <form
         aria-labelledby="create-account-heading"
@@ -147,7 +141,7 @@ export function CreateUserForm({
             name="role"
             className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base capitalize"
             value={role}
-            onChange={(e) => onRoleChange(e.target.value as AppRole)}
+            onChange={(e) => setRole(e.target.value as AppRole)}
           >
             {allowedRoles.map((r) => (
               <option key={r} value={r}>
@@ -157,29 +151,22 @@ export function CreateUserForm({
           </select>
         </label>
 
-        <label htmlFor="agent-code" className="space-y-1 text-sm">
-          <span className="block font-medium">
+        <div className="space-y-1 text-sm">
+          <span className="block font-medium" id="agent-code-label">
             Agent code{" "}
             <span className="font-normal text-slate-500">(auto)</span>
           </span>
-          <input
+          <p
             id="agent-code"
-            name="agentCode"
-            autoComplete="username"
-            autoCapitalize="characters"
-            spellCheck={false}
-            className="min-h-12 w-full rounded-xl border border-slate-300 bg-ndc-mist px-3 py-2 font-mono text-base tracking-wide"
-            value={agentCode}
-            onChange={(e) => {
-              setCodeTouched(true);
-              setAgentCode(e.target.value.toUpperCase());
-            }}
-            required
-            minLength={2}
-            maxLength={40}
-            pattern="[A-Za-z0-9_-]+"
-          />
-        </label>
+            aria-labelledby="agent-code-label"
+            className="flex min-h-12 items-center rounded-xl border border-slate-200 bg-ndc-mist px-3 py-2 font-mono text-base tracking-wide text-ndc-black"
+          >
+            {codesLoaded ? agentCode : "…"}
+          </p>
+          <p className="text-xs text-slate-500">
+            Next available code for this role. Not editable.
+          </p>
+        </div>
 
         <label htmlFor="full-name" className="space-y-1 text-sm">
           <span className="block font-medium">Full name</span>
@@ -227,7 +214,7 @@ export function CreateUserForm({
           </p>
         ) : null}
         <div className="md:col-span-2">
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" disabled={loading || !codesLoaded}>
             {loading ? "Creating…" : "Create account"}
           </Button>
         </div>

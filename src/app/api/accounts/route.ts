@@ -1,16 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { generateAgentCode } from "@/lib/agent-code";
 import { agentEmail } from "@/lib/agent-email";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import type { AppRole } from "@/lib/types";
 
 const bodySchema = z.object({
-  agentCode: z
-    .string()
-    .trim()
-    .min(2)
-    .max(40)
-    .regex(/^[A-Za-z0-9_-]+$/, "Agent code may only use letters, numbers, _ and -"),
   fullName: z.string().trim().min(2).max(120),
   role: z.enum([
     "admin",
@@ -43,7 +39,10 @@ export async function POST(request: Request) {
   // All accounts are created from the admin dashboard only.
   if (!caller || caller.role !== "admin") {
     return NextResponse.json(
-      { error: "Only admins can create accounts. Coordinators assign existing agents." },
+      {
+        error:
+          "Only admins can create accounts. Coordinators assign existing agents.",
+      },
       { status: 403 },
     );
   }
@@ -64,8 +63,8 @@ export async function POST(request: Request) {
   }
 
   const body = parsed.data;
-  // Field placement is optional at create time — coordinators/admins assign later.
   const admin = createAdminClient();
+
   if (body.clusterId) {
     const { data: cluster } = await admin
       .from("ec_clusters")
@@ -94,7 +93,22 @@ export async function POST(request: Request) {
     }
   }
 
-  const email = agentEmail(body.agentCode);
+  const { data: codeRows, error: codesError } = await admin
+    .from("ec_profiles")
+    .select("agent_code");
+  if (codesError) {
+    return NextResponse.json({ error: codesError.message }, { status: 500 });
+  }
+
+  const existingCodes = (codeRows ?? []).map((row) =>
+    String(row.agent_code ?? ""),
+  );
+  const agentCode = generateAgentCode({
+    role: body.role as AppRole,
+    existingCodes,
+  });
+
+  const email = agentEmail(agentCode);
   const { data: created, error: createError } =
     await admin.auth.admin.createUser({
       email,
@@ -112,7 +126,7 @@ export async function POST(request: Request) {
 
   const { error: profileError } = await admin.from("ec_profiles").insert({
     id: created.user.id,
-    agent_code: body.agentCode.trim().toUpperCase(),
+    agent_code: agentCode,
     full_name: body.fullName.trim(),
     role: body.role,
     cluster_id: body.clusterId ?? null,
@@ -131,7 +145,7 @@ export async function POST(request: Request) {
     entity_type: "profile",
     entity_id: created.user.id,
     new_value: {
-      agent_code: body.agentCode,
+      agent_code: agentCode,
       role: body.role,
       cluster_id: body.clusterId,
       centre_id: body.centreId,
@@ -148,7 +162,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       id: created.user.id,
-      agentCode: body.agentCode.trim().toUpperCase(),
+      agentCode,
       fullName: body.fullName.trim(),
       role: body.role,
       clusterId: body.clusterId ?? null,
