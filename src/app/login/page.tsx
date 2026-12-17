@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { agentEmail } from "@/lib/agent-email";
+import {
+  SESSION_IN_USE_MESSAGE,
+  SESSION_REPLACED_MESSAGE,
+} from "@/lib/session";
 import { ROLE_HOME, type AppRole } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,13 +28,19 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("reason");
+    if (reason === "replaced") {
+      setError(SESSION_REPLACED_MESSAGE);
+    } else if (reason === "in_use") {
+      setError(SESSION_IN_USE_MESSAGE);
+    }
     void (async () => {
       try {
         const res = await fetch("/api/setup/admin");
         const data = await res.json();
         if (data.enabled && data.needed) {
           setSetupNeeded(true);
-          const params = new URLSearchParams(window.location.search);
           if (params.get("next")?.startsWith("/admin")) {
             router.replace("/setup");
           }
@@ -120,6 +130,23 @@ export default function LoginPage() {
     if (!profile.is_active) {
       await supabase.auth.signOut();
       setError("This account is inactive");
+      setLoading(false);
+      return;
+    }
+
+    const claim = await fetch("/api/auth/claim-session", { method: "POST" });
+    if (!claim.ok) {
+      await supabase.auth.signOut();
+      const claimBody = (await claim.json().catch(() => null)) as {
+        error?: string;
+        reason?: string;
+      } | null;
+      setError(
+        claimBody?.error ??
+          (claimBody?.reason === "in_use"
+            ? SESSION_IN_USE_MESSAGE
+            : "Could not start a secure session"),
+      );
       setLoading(false);
       return;
     }

@@ -7,6 +7,9 @@ const AGENT_ROLES: AppRole[] = ["cluster_agent", "polling_agent"];
 
 export default async function AdminUsersPage() {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   const [
     { data: profileRows },
     { data: agentRows },
@@ -42,6 +45,7 @@ export default async function AdminUsersPage() {
       <AccountsDirectory
         initialProfiles={(profileRows ?? []) as Profile[]}
         title="All accounts"
+        currentUserId={user?.id}
       />
 
       <div className="space-y-4 border-t border-slate-200 pt-8">

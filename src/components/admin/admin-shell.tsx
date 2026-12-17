@@ -15,9 +15,9 @@ import {
   Vote,
   type LucideIcon,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { roleLabel } from "@/lib/agent-code";
+import { signOutFully } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
 import { useHeartbeat } from "@/lib/heartbeat";
 import type { Profile } from "@/lib/types";
@@ -80,12 +80,6 @@ export function AdminShell({
   useEffect(() => {
     setTitle(brandTitle);
   }, [brandTitle]);
-
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.assign("/login");
-  }
 
   return (
     <ToastProvider profile={profile}>
@@ -195,7 +189,7 @@ export function AdminShell({
               </span>
               <button
                 type="button"
-                onClick={() => void signOut()}
+                onClick={() => void signOutFully()}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
               >
                 <LogOut className="h-4 w-4" aria-hidden />

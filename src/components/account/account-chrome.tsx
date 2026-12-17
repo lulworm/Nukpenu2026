@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { Button } from "@/components/ui/button";
 import { useHeartbeat } from "@/lib/heartbeat";
+import { signOutFully } from "@/lib/sign-out";
 import { ROLE_HOME, type Profile } from "@/lib/types";
 
 export function AccountChrome({
@@ -18,12 +18,6 @@ export function AccountChrome({
   const home = ROLE_HOME[profile.role];
   const isField =
     profile.role === "polling_agent" || profile.role === "cluster_agent";
-
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.assign("/login");
-  }
 
   return (
     <div
@@ -62,7 +56,7 @@ export function AccountChrome({
               variant="ghost"
               size="sm"
               className="text-white hover:bg-white/10"
-              onClick={() => void signOut()}
+              onClick={() => void signOutFully()}
             >
               Sign out
             </Button>

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { signOutFully } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { Profile } from "@/lib/types";
@@ -20,12 +20,6 @@ export function MobileShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.assign("/login");
-  }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-paper">
@@ -52,7 +46,7 @@ export function MobileShell({
             variant="ghost"
             size="sm"
             className="text-white hover:bg-white/10"
-            onClick={signOut}
+            onClick={() => void signOutFully()}
           >
             Sign out
           </Button>
@@ -107,12 +101,6 @@ export function DesktopShell({
 }) {
   const pathname = usePathname();
 
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.assign("/login");
-  }
-
   return (
     <div className="min-h-dvh bg-paper">
       <header className="border-b border-slate-200 bg-navy text-white">
@@ -145,7 +133,7 @@ export function DesktopShell({
               variant="ghost"
               size="sm"
               className="text-white hover:bg-white/10"
-              onClick={signOut}
+              onClick={() => void signOutFully()}
             >
               Sign out
             </Button>

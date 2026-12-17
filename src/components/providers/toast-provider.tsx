@@ -50,6 +50,33 @@ export function ToastProvider({
 
   useEffect(() => {
     if (!profile) return;
+
+    let cancelled = false;
+    async function enforceSingleSession() {
+      try {
+        const res = await fetch("/api/auth/session-check", {
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (res.status === 409) {
+          const supabase = createClient();
+          await supabase.auth.signOut();
+          window.location.assign("/login?reason=replaced");
+        }
+      } catch {
+        // Ignore transient network errors; middleware still enforces on navigation.
+      }
+    }
+
+    void enforceSingleSession();
+    const interval = window.setInterval(() => {
+      void enforceSingleSession();
+    }, 20_000);
+    const onFocus = () => {
+      void enforceSingleSession();
+    };
+    window.addEventListener("focus", onFocus);
+
     const supabase = createClient();
     const channel = supabase
       .channel(`live-alerts-${profile.id}`)
@@ -109,6 +136,9 @@ export function ToastProvider({
       .subscribe();
 
     return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
       void supabase.removeChannel(channel);
     };
   }, [profile?.id]);

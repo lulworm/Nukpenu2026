@@ -72,6 +72,7 @@ export type Profile = {
   must_change_password: boolean;
   is_active: boolean;
   last_heartbeat_at: string | null;
+  active_session_id?: string | null;
   created_at: string;
   updated_at: string;
 };

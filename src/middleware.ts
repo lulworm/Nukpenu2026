@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/middleware";
+import {
+  forceLoginRedirect,
+  updateSession,
+} from "@/lib/supabase/middleware";
+import { ACTIVE_SESSION_COOKIE } from "@/lib/session";
 import { ROLE_HOME, type AppRole } from "@/lib/types";
 
 const PUBLIC_PATHS = ["/login", "/", "/setup"];
@@ -12,7 +16,9 @@ export async function middleware(request: NextRequest) {
     path.startsWith("/_next") ||
     path.startsWith("/favicon") ||
     path.startsWith("/api/health") ||
-    path.startsWith("/api/setup")
+    path.startsWith("/api/setup") ||
+    path.startsWith("/api/auth/claim-session") ||
+    path.startsWith("/api/auth/release-session")
   ) {
     return supabaseResponse;
   }
@@ -20,9 +26,8 @@ export async function middleware(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.includes(path);
 
   if (!user && !isPublic && !path.startsWith("/api")) {
-    // Unauthenticated admin visits go through setup check on the login page.
     const url = request.nextUrl.clone();
-    url.pathname = path.startsWith("/admin") ? "/login" : "/login";
+    url.pathname = "/login";
     if (path.startsWith("/admin")) {
       url.searchParams.set("next", "/admin");
     }
@@ -32,9 +37,36 @@ export async function middleware(request: NextRequest) {
   if (user) {
     const { data: profile } = await supabase
       .from("ec_profiles")
-      .select("role, must_change_password")
+      .select("role, must_change_password, active_session_id")
       .eq("id", user.id)
       .maybeSingle();
+
+    const cookieSession = request.cookies.get(ACTIVE_SESSION_COOKIE)?.value;
+    const skipSessionCheck =
+      path === "/login" ||
+      path === "/setup" ||
+      path === "/change-password" ||
+      path.startsWith("/api/auth/");
+
+    if (
+      !skipSessionCheck &&
+      profile?.active_session_id &&
+      profile.active_session_id !== cookieSession
+    ) {
+      if (path.startsWith("/api/")) {
+        const res = NextResponse.json(
+          { error: "Session replaced by another login" },
+          { status: 401 },
+        );
+        res.cookies.set(ACTIVE_SESSION_COOKIE, "", {
+          httpOnly: true,
+          path: "/",
+          maxAge: 0,
+        });
+        return res;
+      }
+      return forceLoginRedirect(request, supabase, "replaced");
+    }
 
     if (
       profile?.must_change_password &&
