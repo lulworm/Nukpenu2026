@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  /* NDC party palette */
+  --ndc-green: #006b3f;
+  --ndc-green-deep: #004d2c;
+  --ndc-red: #ce1126;
+  --ndc-black: #0b1220;
+  --ndc-white: #ffffff;
+  --ndc-mist: #eef5f0;
+  --ndc-sand: #f7faf8;
+
+  --background: var(--ndc-sand);
+  --foreground: var(--ndc-black);
+  --navy: var(--ndc-green);
+  --paper: var(--ndc-sand);
+  --accent: var(--ndc-red);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-navy: var(--navy);
+  --color-paper: var(--paper);
+  --color-ndc-green: var(--ndc-green);
+  --color-ndc-green-deep: var(--ndc-green-deep);
+  --color-ndc-red: var(--ndc-red);
+  --color-ndc-black: var(--ndc-black);
+  --color-ndc-mist: var(--ndc-mist);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-outfit);
+  --font-display: var(--font-fraunces);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+@keyframes admin-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes admin-pulse-dot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+.admin-fade-up {
+  animation: admin-fade-up 0.45s ease-out both;
+}
+
+.admin-fade-up-delay-1 {
+  animation-delay: 0.06s;
+}
+
+.admin-fade-up-delay-2 {
+  animation-delay: 0.12s;
+}
+
+.admin-fade-up-delay-3 {
+  animation-delay: 0.18s;
+}
+
+.admin-live-dot {
+  animation: admin-pulse-dot 1.6s ease-in-out infinite;
+}
