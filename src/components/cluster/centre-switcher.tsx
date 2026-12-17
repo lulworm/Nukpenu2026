@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { sortCentresByName, cn } from "@/lib/utils";
 import type { Centre } from "@/lib/types";
 
 export function CentreSwitcher({ centres }: { centres: Centre[] }) {
   const params = useSearchParams();
-  const active = params.get("centre") ?? centres[0]?.id;
+  const ordered = useMemo(() => sortCentresByName(centres), [centres]);
+  const active = params.get("centre") ?? ordered[0]?.id;
 
   return (
     <div className="flex gap-2 overflow-x-auto pb-1">
-      {centres.map((c) => (
+      {ordered.map((c) => (
         <Link
           key={c.id}
           href={`/cluster?centre=${c.id}`}

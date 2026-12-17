@@ -9,15 +9,28 @@ import type { Candidate, Election, Office } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ClusterManager } from "@/components/admin/cluster-manager";
 import { LockElectionButton } from "@/components/admin/lock-election-button";
+import type { Cluster } from "@/lib/types";
 
-type Section = "election" | "slate" | "branding" | "operations" | "directory";
+type Section =
+  | "election"
+  | "clusters"
+  | "slate"
+  | "branding"
+  | "operations"
+  | "directory";
 
 const SECTIONS: { id: Section; label: string; hint: string }[] = [
   {
     id: "election",
     label: "Election",
     hint: "Title, subtitle, and lock control",
+  },
+  {
+    id: "clusters",
+    label: "Clusters",
+    hint: "Name or rename the nine clusters",
   },
   {
     id: "slate",
@@ -46,11 +59,13 @@ export function SettingsPanel({
   settings,
   offices,
   candidates,
+  clusters,
 }: {
   election: Election | null;
   settings: AppSettings;
   offices: Office[];
   candidates: Candidate[];
+  clusters: Cluster[];
 }) {
   const [section, setSection] = useState<Section>("election");
   const [error, setError] = useState<string | null>(null);
@@ -400,6 +415,8 @@ export function SettingsPanel({
           ) : null}
         </Card>
       ) : null}
+
+      {section === "clusters" ? <ClusterManager clusters={clusters} /> : null}
 
       {section === "slate" ? (
         <Card className="border-0 shadow-[0_12px_32px_-20px_rgba(11,18,32,0.45)]">

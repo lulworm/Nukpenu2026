@@ -16,7 +16,7 @@ export default async function MonitorIncidentsPage() {
       .select("*")
       .neq("status", "resolved")
       .order("created_at", { ascending: false }),
-    supabase.from("ec_centres").select("id, name, code"),
+    supabase.from("ec_centres").select("id, name, code").order("name"),
   ]);
   const centreMap = Object.fromEntries(
     ((centres ?? []) as Pick<Centre, "id" | "name" | "code">[]).map((c) => [

@@ -6,6 +6,7 @@ import { notify } from "@/components/providers/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { sortCentresByName } from "@/lib/utils";
 import type { AppRole, Centre, Cluster, Profile } from "@/lib/types";
 
 type AgentRow = Profile & {
@@ -52,9 +53,9 @@ export function AgentAssignment({
     [agents, userId],
   );
 
-  const filteredCentres = clusterId
-    ? centres.filter((c) => c.cluster_id === clusterId)
-    : centres;
+  const filteredCentres = sortCentresByName(
+    clusterId ? centres.filter((c) => c.cluster_id === clusterId) : centres,
+  );
 
   const unassignedCount = agents.filter(
     (a) =>
@@ -203,7 +204,7 @@ export function AgentAssignment({
                 <option value="">Select centre</option>
                 {filteredCentres.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.code} · {c.name}
+                    {c.name} · {c.code}
                   </option>
                 ))}
               </select>

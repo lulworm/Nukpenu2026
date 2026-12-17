@@ -4,6 +4,23 @@ export function cn(...inputs: ClassValue[]) {
   return clsx(inputs);
 }
 
+/** Alphabetical by centre name (locale-aware), then code as tie-breaker. */
+export function sortCentresByName<T extends { name: string; code?: string }>(
+  centres: T[],
+): T[] {
+  return [...centres].sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, undefined, {
+      sensitivity: "base",
+      numeric: true,
+    });
+    if (byName !== 0) return byName;
+    return (a.code ?? "").localeCompare(b.code ?? "", undefined, {
+      sensitivity: "base",
+      numeric: true,
+    });
+  });
+}
+
 export function formatPercent(part: number, whole: number): string {
   if (whole <= 0) return "0%";
   return `${((part / whole) * 100).toFixed(1)}%`;

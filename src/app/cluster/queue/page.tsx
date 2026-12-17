@@ -15,7 +15,10 @@ export default async function ClusterQueuePage() {
   const supabase = await createClient();
   const centres = profile.cluster_id
     ? await getClusterCentres(profile.cluster_id)
-    : (((await supabase.from("ec_centres").select("*")).data ?? []) as Centre[]);
+    : (((await supabase
+          .from("ec_centres")
+          .select("*")
+          .order("name")).data ?? []) as Centre[]);
 
   const centreIds = centres.map((c) => c.id);
   if (!centreIds.length) {

@@ -32,7 +32,10 @@ export default function ClusterIncidentsPage() {
         .eq("id", user.id)
         .maybeSingle();
 
-      let centreQuery = supabase.from("ec_centres").select("id, name");
+      let centreQuery = supabase
+        .from("ec_centres")
+        .select("id, name")
+        .order("name");
       if (profile?.role === "cluster_agent" && profile.cluster_id) {
         centreQuery = centreQuery.eq("cluster_id", profile.cluster_id);
       }

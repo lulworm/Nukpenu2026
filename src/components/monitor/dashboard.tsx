@@ -225,9 +225,15 @@ export function Dashboard({
     });
   }, [offices, candidates, approvedResults]);
 
-  const filteredCentres = centres.filter(
-    (centre) => cluster === "all" || centre.cluster_id === cluster,
-  );
+  const filteredCentres = centres
+    .filter((centre) => cluster === "all" || centre.cluster_id === cluster)
+    .slice()
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, {
+        sensitivity: "base",
+        numeric: true,
+      }),
+    );
 
   const clusters = Array.from(
     new Map(

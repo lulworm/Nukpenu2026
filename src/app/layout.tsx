@@ -21,9 +21,24 @@ export const metadata: Metadata = {
   title: "NDC 2026 Collation",
   description:
     "Polling day collation and monitoring for the NDC National Executive Elections 2026",
+  applicationName: "NDC Collation",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+    shortcut: ["/favicon.svg"],
+  },
   appleWebApp: {
     capable: true,
+    statusBarStyle: "black-translucent",
     title: "NDC Collation",
+  },
+  formatDetection: {
+    telephone: false,
   },
 };
 
@@ -32,6 +47,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   themeColor: "#006b3f",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
