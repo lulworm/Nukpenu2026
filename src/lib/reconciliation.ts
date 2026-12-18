@@ -73,6 +73,7 @@ export function fullReconciliation(input: ReconciliationInput): ReconciliationRe
   });
   if (!balance.ok && balance.message) messages.push(balance.message);
 
+  // candidateVotes here is treated as one position's total (not a sum of all offices).
   const office = reconcileOffice({
     ballotsInBox,
     candidateVotes: input.candidateVotes,
@@ -83,7 +84,7 @@ export function fullReconciliation(input: ReconciliationInput): ReconciliationRe
   const overVoting = isOverVoting(input.votedCount, input.delegateCount);
   if (overVoting) {
     messages.push(
-      `Over-voting: ${input.votedCount} voted against ${input.delegateCount} delegates`,
+      `Votes exceeded: ${input.votedCount} voted against ${input.delegateCount} delegates`,
     );
   }
 

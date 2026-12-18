@@ -190,8 +190,13 @@ export function VotePad({
       </Card>
 
       {over ? (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
-          Turnout exceeds delegate population
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="rounded-xl bg-red-600 px-3 py-3 text-sm font-semibold text-white"
+        >
+          Votes exceeded: {totals.voted} voted against {delegateCount}{" "}
+          delegates.
         </p>
       ) : null}
       {error ? (
