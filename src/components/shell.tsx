@@ -200,6 +200,7 @@ export function DesktopShell({
       >
         {children}
       </main>
+      <InstallPrompt variant="floating" />
     </div>
   );
 }

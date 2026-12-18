@@ -11,6 +11,7 @@ import {
   SESSION_REPLACED_MESSAGE,
 } from "@/lib/session";
 import { ROLE_HOME, type AppRole } from "@/lib/types";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -161,7 +162,9 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-navy px-4 py-8">
-      <Card className="w-full max-w-md border-0 shadow-xl">
+      <div className="w-full max-w-md space-y-4">
+        <InstallPrompt />
+      <Card className="w-full border-0 shadow-xl">
         <p className="text-xs font-semibold uppercase tracking-wide text-navy">
           {branding.tagline}
         </p>
@@ -221,6 +224,7 @@ export default function LoginPage() {
           </Button>
         </form>
       </Card>
+      </div>
     </div>
   );
 }

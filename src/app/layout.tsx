@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Geist_Mono, Outfit } from "next/font/google";
+import { PwaRegister } from "@/components/pwa/pwa-register";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -37,6 +38,9 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "NDC Collation",
   },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
   formatDetection: {
     telephone: false,
   },
@@ -61,6 +65,7 @@ export default function RootLayout({
       className={`${outfit.variable} ${fraunces.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-paper text-foreground">
+        <PwaRegister />
         {children}
       </body>
     </html>
