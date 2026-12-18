@@ -88,6 +88,13 @@ export function MobileShell({
   );
 }
 
+export type DesktopNavItem = {
+  href: string;
+  label: string;
+  /** Optional badge / icon shown after the label (e.g. incident alert). */
+  adornment?: React.ReactNode;
+};
+
 export function DesktopShell({
   title,
   profile,
@@ -98,7 +105,7 @@ export function DesktopShell({
 }: {
   title: string;
   profile: Profile;
-  nav: { href: string; label: string }[];
+  nav: DesktopNavItem[];
   children: React.ReactNode;
   /** Tighter chrome for dense boards (e.g. live monitor). */
   compact?: boolean;
@@ -171,13 +178,14 @@ export function DesktopShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap",
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap",
                   active
                     ? "bg-white text-navy"
                     : "text-white/80 hover:bg-white/10",
                 )}
               >
                 {item.label}
+                {item.adornment}
               </Link>
             );
           })}

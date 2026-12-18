@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import {
   Bar,
@@ -14,13 +14,21 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { candidatePhotoUrl } from "@/lib/candidate-photo";
+import { createClient } from "@/lib/supabase/client";
 import { formatPercent } from "@/lib/utils";
 import type {
   MonitorAlert,
   MonitorCentre,
   MonitorResult,
 } from "@/lib/monitor-types";
-import type { Candidate, Office } from "@/lib/types";
+import type {
+  Candidate,
+  Centre,
+  CentreTurnout,
+  FinalCountPayload,
+  Office,
+  Submission,
+} from "@/lib/types";
 
 export type { MonitorAlert, MonitorCentre, MonitorResult };
 
@@ -174,11 +182,15 @@ function PairCard({
   );
 }
 
+function isRecordedFinal(status: string | undefined) {
+  return status === "approved" || status === "submitted";
+}
+
 export function Dashboard({
-  centres,
+  centres: initialCentres,
   offices,
   candidates,
-  approvedResults,
+  approvedResults: initialResults,
   alerts,
   headline = "Election collation",
   showOurCandidateHighlight = true,
@@ -194,6 +206,15 @@ export function Dashboard({
 }) {
   const [officeId, setOfficeId] = useState(offices[0]?.id ?? "");
   const [now, setNow] = useState(() => new Date());
+  const [centres, setCentres] = useState(initialCentres);
+  const [approvedResults, setApprovedResults] = useState(initialResults);
+  const [liveFlash, setLiveFlash] = useState(false);
+  const refreshTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCentres(initialCentres);
+    setApprovedResults(initialResults);
+  }, [initialCentres, initialResults]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -203,6 +224,147 @@ export function Dashboard({
   useEffect(() => {
     if (!officeId && offices[0]?.id) setOfficeId(offices[0].id);
   }, [offices, officeId]);
+
+  useEffect(() => {
+    const supabase = createClient();
+
+    function applySubmission(row: Submission) {
+      if (row.kind !== "final_count" || !isRecordedFinal(row.status)) return;
+
+      const payload = row.payload as FinalCountPayload & {
+        ballots_in_box?: number;
+      };
+
+      setApprovedResults((prev) => {
+        const next = prev.filter((r) => r.centre_id !== row.centre_id);
+        next.push({ centre_id: row.centre_id, payload });
+        return next;
+      });
+
+      setCentres((prev) =>
+        prev.map((centre) =>
+          centre.id === row.centre_id
+            ? {
+                ...centre,
+                approval: "approved",
+                status:
+                  centre.status === "approved" ? centre.status : "approved",
+              }
+            : centre,
+        ),
+      );
+
+      setLiveFlash(true);
+      window.setTimeout(() => setLiveFlash(false), 1600);
+    }
+
+    async function refreshFromServer() {
+      const [
+        { data: centreRows },
+        { data: turnoutRows },
+        { data: submissionRows },
+      ] = await Promise.all([
+        supabase.from("ec_centres").select("*").order("name"),
+        supabase.from("ec_centre_turnout").select("*"),
+        supabase
+          .from("ec_submissions")
+          .select("*")
+          .eq("kind", "final_count")
+          .in("status", ["submitted", "approved"])
+          .order("reviewed_at", { ascending: false }),
+      ]);
+
+      const turnouts = (turnoutRows ?? []) as CentreTurnout[];
+      const turnoutMap = new Map(
+        turnouts.map((turnout) => [turnout.centre_id, turnout]),
+      );
+      const submissions = (submissionRows ?? []) as Submission[];
+      const byCentre = new Map<string, Submission>();
+      for (const submission of submissions) {
+        if (!byCentre.has(submission.centre_id)) {
+          byCentre.set(submission.centre_id, submission);
+        }
+      }
+
+      setCentres((prev) => {
+        const labelById = new Map(
+          prev.map((centre) => [centre.id, centre.cluster_label]),
+        );
+        return ((centreRows ?? []) as Centre[]).map((centre) => {
+          const existing = prev.find((row) => row.id === centre.id);
+          return {
+            ...centre,
+            cluster_label:
+              labelById.get(centre.id) ??
+              existing?.cluster_label ??
+              "Unknown cluster",
+            turnout: turnoutMap.get(centre.id) ??
+              existing?.turnout ?? {
+                centre_id: centre.id,
+                male_count: 0,
+                female_count: 0,
+                spoilt_count: 0,
+                voted_count: 0,
+                last_event_at: null,
+              },
+            approval: byCentre.has(centre.id) ? ("approved" as const) : ("none" as const),
+          };
+        });
+      });
+
+      setApprovedResults(
+        Array.from(byCentre.values()).map((submission) => ({
+          centre_id: submission.centre_id,
+          payload: submission.payload as FinalCountPayload & {
+            ballots_in_box?: number;
+          },
+        })),
+      );
+    }
+
+    function scheduleRefresh() {
+      if (refreshTimer.current != null) {
+        window.clearTimeout(refreshTimer.current);
+      }
+      refreshTimer.current = window.setTimeout(() => {
+        void refreshFromServer();
+      }, 120);
+    }
+
+    const channel = supabase
+      .channel("monitor-results-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ec_submissions" },
+        (payload) => {
+          const row = payload.new as Submission | null;
+          if (row?.id) applySubmission(row);
+          scheduleRefresh();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ec_centres" },
+        () => {
+          scheduleRefresh();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "ec_turnout_events" },
+        () => {
+          scheduleRefresh();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer.current != null) {
+        window.clearTimeout(refreshTimer.current);
+      }
+      void supabase.removeChannel(channel);
+    };
+  }, []);
 
   const centreById = useMemo(
     () => new Map(centres.map((c) => [c.id, c])),
@@ -392,12 +554,17 @@ export function Dashboard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="red">LIVE</Badge>
+              {liveFlash ? (
+                <span className="animate-pulse rounded-full bg-emerald-400 px-2.5 py-0.5 text-xs font-semibold text-ndc-black">
+                  Results updated
+                </span>
+              ) : null}
               <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight sm:text-2xl">
                 {headline}
               </h1>
             </div>
             <p className="mt-1 text-sm text-white/75">
-              Provisional results from polling agents ·{" "}
+              Provisional results stream in live from polling agents ·{" "}
               {selectedOffice?.name ?? "Select a position"}
             </p>
           </div>

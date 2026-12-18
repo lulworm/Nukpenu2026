@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ClusterManager } from "@/components/admin/cluster-manager";
 import { LockElectionButton } from "@/components/admin/lock-election-button";
+import { ResetElectionPanel } from "@/components/admin/reset-election-panel";
 import type { Cluster } from "@/lib/types";
 
 type Section =
@@ -25,7 +26,7 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
   {
     id: "election",
     label: "Election",
-    hint: "Title, subtitle, and lock control",
+    hint: "Title, lock, and full data reset",
   },
   {
     id: "clusters",
@@ -413,6 +414,10 @@ export function SettingsPanel({
               />
             </div>
           ) : null}
+
+          <div className="mt-8 border-t border-slate-100 pt-6">
+            <ResetElectionPanel />
+          </div>
         </Card>
       ) : null}
 
