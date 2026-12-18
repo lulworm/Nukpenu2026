@@ -17,6 +17,26 @@ export function rolePrefix(role: AppRole): string {
   return ROLE_PREFIX[role];
 }
 
+const CODE_PREFIXES = Array.from(
+  new Set(Object.values(ROLE_PREFIX)),
+).sort((a, b) => b.length - a.length);
+
+/**
+ * Expand a typed agent-code start into its role prefix + hyphen when unique.
+ * e.g. "A" → "ADM-", "P" → "PA-", "C" stays "C" until "CA" / "CO".
+ */
+export function suggestAgentCodePrefix(raw: string): string {
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.includes("-")) return cleaned;
+
+  const matches = CODE_PREFIXES.filter((prefix) => prefix.startsWith(cleaned));
+  if (matches.length === 1) {
+    return `${matches[0]}-`;
+  }
+  return cleaned;
+}
+
 /**
  * Next incremental agent code for a role: PREFIX-001, PREFIX-002, …
  * Uses the highest existing numeric suffix for that role prefix.

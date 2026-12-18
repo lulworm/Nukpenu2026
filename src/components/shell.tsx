@@ -63,7 +63,10 @@ export function MobileShell({
         >
           {nav.map((item) => {
             const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+              item.href === "/agent"
+                ? pathname === item.href
+                : pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -91,6 +94,7 @@ export function DesktopShell({
   nav,
   children,
   compact = false,
+  fullBleed = false,
 }: {
   title: string;
   profile: Profile;
@@ -98,23 +102,36 @@ export function DesktopShell({
   children: React.ReactNode;
   /** Tighter chrome for dense boards (e.g. live monitor). */
   compact?: boolean;
+  /** Edge-to-edge width for command walls / monitor. */
+  fullBleed?: boolean;
 }) {
   const pathname = usePathname();
+  const widthClass = fullBleed
+    ? "max-w-none"
+    : compact
+      ? "max-w-[100rem]"
+      : "max-w-7xl";
 
   return (
     <div className="min-h-dvh bg-paper">
       <header className="border-b border-slate-200 bg-navy text-white">
         <div
           className={cn(
-            "mx-auto flex items-center justify-between gap-4 px-4 sm:px-6",
-            compact ? "max-w-[100rem] py-2.5" : "max-w-7xl py-4",
+            "mx-auto flex items-center justify-between gap-4 px-3 sm:px-5 lg:px-8",
+            widthClass,
+            compact || fullBleed ? "py-2.5" : "py-4",
           )}
         >
           <div>
             <p className="text-xs uppercase tracking-wide text-white/70">
               NDC 2026 collation
             </p>
-            <h1 className={cn("font-semibold", compact ? "text-lg" : "text-xl")}>
+            <h1
+              className={cn(
+                "font-semibold",
+                compact || fullBleed ? "text-lg" : "text-xl",
+              )}
+            >
               {title}
             </h1>
           </div>
@@ -141,8 +158,9 @@ export function DesktopShell({
         </div>
         <nav
           className={cn(
-            "mx-auto flex gap-1 overflow-x-auto px-4 sm:px-6",
-            compact ? "max-w-[100rem] pb-2" : "max-w-7xl pb-3",
+            "mx-auto flex gap-1 overflow-x-auto px-3 sm:px-5 lg:px-8",
+            widthClass,
+            compact || fullBleed ? "pb-2" : "pb-3",
           )}
         >
           {nav.map((item) => {
@@ -167,8 +185,9 @@ export function DesktopShell({
       </header>
       <main
         className={cn(
-          "mx-auto px-4 sm:px-6",
-          compact ? "max-w-[100rem] py-3" : "max-w-7xl py-6",
+          "mx-auto px-3 sm:px-5 lg:px-8",
+          widthClass,
+          compact || fullBleed ? "py-3" : "py-6",
         )}
       >
         {children}

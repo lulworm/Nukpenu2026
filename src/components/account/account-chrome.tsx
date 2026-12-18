@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { MobileShell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { useHeartbeat } from "@/lib/heartbeat";
+import { POLLING_AGENT_NAV } from "@/lib/field-nav";
 import { signOutFully } from "@/lib/sign-out";
 import { ROLE_HOME, type Profile } from "@/lib/types";
 
@@ -15,18 +16,23 @@ export function AccountChrome({
   children: React.ReactNode;
 }) {
   useHeartbeat(profile.id);
+
+  if (profile.role === "polling_agent") {
+    return (
+      <MobileShell
+        title="My account"
+        profile={profile}
+        nav={[...POLLING_AGENT_NAV]}
+      >
+        {children}
+      </MobileShell>
+    );
+  }
+
   const home = ROLE_HOME[profile.role];
-  const isField =
-    profile.role === "polling_agent" || profile.role === "cluster_agent";
 
   return (
-    <div
-      className={
-        isField
-          ? "mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-paper"
-          : "min-h-dvh bg-ndc-mist"
-      }
-    >
+    <div className="min-h-dvh bg-ndc-mist">
       <header className="border-b border-slate-200 bg-navy px-4 py-3 text-white sm:px-6">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -64,7 +70,6 @@ export function AccountChrome({
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
-        {isField ? <InstallPrompt /> : null}
         {children}
       </main>
     </div>

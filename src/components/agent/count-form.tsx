@@ -1,7 +1,10 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { candidatePhotoUrl } from "@/lib/candidate-photo";
+import { notify } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -127,99 +130,46 @@ export function CountForm({
       }
     }
 
-    const body = {
-      unused_ballots: unused,
-      rejected_by_office: rejected,
-      votes,
-      ballots_in_box: ballotsInBox,
-    };
-
-    const supabase = createClient();
-    let submissionId = existing?.id ?? null;
-
-    if (existing) {
-      const { error: updError } = await supabase
-        .from("ec_submissions")
-        .update({
+    try {
+      const res = await fetch("/api/counts/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          centreId,
           status,
-          payload: body,
-          submitted_by: userId,
-          submitted_at:
-            status === "submitted" ? new Date().toISOString() : null,
-          return_note: null,
-        })
-        .eq("id", existing.id);
-      if (updError) {
-        setError(updError.message);
+          unused_ballots: unused,
+          rejected_by_office: rejected,
+          votes,
+          ballots_in_box: ballotsInBox,
+          submissionId: existing?.id ?? null,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Could not save count");
+        notify("error", "Count not saved", data.error);
         setLoading(false);
         return;
       }
-    } else {
-      const { data: inserted, error: insError } = await supabase
-        .from("ec_submissions")
-        .insert({
-          centre_id: centreId,
-          kind: "final_count",
-          status,
-          payload: body,
-          submitted_by: userId,
-          submitted_at:
-            status === "submitted" ? new Date().toISOString() : null,
-        })
-        .select("id")
-        .single();
-      if (insError || !inserted) {
-        setError(insError?.message ?? "Could not save count");
-        setLoading(false);
-        return;
-      }
-      submissionId = inserted.id;
-    }
-
-    // Relational vote rows — source of truth for candidate totals
-    if (submissionId) {
-      await supabase
-        .from("ec_count_lines")
-        .delete()
-        .eq("submission_id", submissionId);
-
-      const lines = candidates.map((c) => ({
-        submission_id: submissionId,
-        office_id: c.office_id,
-        candidate_id: c.id,
-        votes: votes[c.id] || 0,
-        rejected_ballots: rejected[c.office_id] || 0,
-      }));
-      if (lines.length) {
-        const { error: linesError } = await supabase
-          .from("ec_count_lines")
-          .insert(lines);
-        if (linesError) {
-          setError(linesError.message);
-          setLoading(false);
-          return;
-        }
-      }
+    } catch {
+      setError("Could not reach the count service.");
+      notify("error", "Count not saved", "Network error");
+      setLoading(false);
+      return;
     }
 
     if (status === "submitted") {
-      await supabase
-        .from("ec_centres")
-        .update({ status: "count_submitted" })
-        .eq("id", centreId);
+      setMessage("Results recorded");
+      setSubmitted(true);
+      notify(
+        "success",
+        "Results recorded",
+        "Provisional totals are now in the system for the coordinator.",
+      );
+    } else {
+      setMessage(null);
+      notify("success", "Draft saved");
     }
-
-    await supabase.from("ec_audit_logs").insert({
-      actor_id: userId,
-      action:
-        status === "submitted" ? "final_count_submitted" : "final_count_draft",
-      entity_type: "centre",
-      entity_id: centreId,
-      new_value: body,
-    });
-
-    setMessage(status === "submitted" ? "Submitted for approval" : "Draft saved");
-    if (status === "submitted") setSubmitted(true);
     setLoading(false);
   }
 
@@ -247,8 +197,8 @@ export function CountForm({
       <Card>
         <h2 className="text-lg font-semibold">Count {existing.status}</h2>
         <p className="mt-2 text-sm text-slate-600">
-          This centre&apos;s provisional result has been {existing.status}. Contact
-          your cluster agent if a correction is needed.
+          This centre&apos;s provisional result is already in the system. Contact
+          your coordinator if a correction is needed.
         </p>
       </Card>
     );
@@ -257,10 +207,10 @@ export function CountForm({
   if (submitted) {
     return (
       <Card className="space-y-2">
-        <h2 className="text-lg font-semibold">Submitted for approval</h2>
+        <h2 className="text-lg font-semibold">Results recorded</h2>
         <p className="text-sm text-slate-600">
-          Your cluster agent will review this provisional result. You can leave
-          this screen — no refresh needed.
+          Provisional totals are live for the coordinator and monitoring desk.
+          You can leave this screen — no refresh needed.
         </p>
         {message ? (
           <p className="text-sm text-emerald-700">{message}</p>
@@ -304,63 +254,80 @@ export function CountForm({
         return (
           <Card key={office.id} className="space-y-3">
             <h3 className="font-semibold">{office.name}</h3>
-            {officeCandidates.map((c) => (
-              <div
-                key={c.id}
-                className={`flex items-center justify-between gap-3 rounded-xl px-2 py-2 ${
-                  c.is_ours ? "bg-emerald-50" : ""
-                }`}
-              >
-                <span className="text-sm">
-                  {c.full_name}
-                  {c.is_ours ? (
-                    <span className="ml-2 text-xs font-semibold text-emerald-700">
-                      (Ours)
+            {officeCandidates.map((c) => {
+              const photo = candidatePhotoUrl(c.photo_path);
+              return (
+                <div
+                  key={c.id}
+                  className={`flex items-center justify-between gap-3 rounded-xl px-2 py-2 ${
+                    c.is_ours ? "bg-emerald-50" : ""
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-slate-500 ring-1 ring-slate-200">
+                      {photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={photo}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <UserRound className="h-5 w-5" aria-hidden />
+                      )}
+                    </div>
+                    <span className="min-w-0 text-sm font-medium leading-snug">
+                      <span className="block truncate">{c.full_name}</span>
+                      {c.is_ours ? (
+                        <span className="text-xs font-semibold text-emerald-700">
+                          Ours
+                        </span>
+                      ) : null}
                     </span>
-                  ) : null}
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setVotes((v) => ({
-                        ...v,
-                        [c.id]: Math.max(0, (v[c.id] || 0) - 1),
-                      }))
-                    }
-                  >
-                    −
-                  </Button>
-                  <input
-                    type="number"
-                    min={0}
-                    className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-center tabular-nums"
-                    value={votes[c.id] || 0}
-                    onChange={(e) =>
-                      setVotes((v) => ({
-                        ...v,
-                        [c.id]: Number(e.target.value),
-                      }))
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setVotes((v) => ({
-                        ...v,
-                        [c.id]: (v[c.id] || 0) + 1,
-                      }))
-                    }
-                  >
-                    +
-                  </Button>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setVotes((v) => ({
+                          ...v,
+                          [c.id]: Math.max(0, (v[c.id] || 0) - 1),
+                        }))
+                      }
+                    >
+                      −
+                    </Button>
+                    <input
+                      type="number"
+                      min={0}
+                      className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-center tabular-nums"
+                      value={votes[c.id] || 0}
+                      onChange={(e) =>
+                        setVotes((v) => ({
+                          ...v,
+                          [c.id]: Number(e.target.value),
+                        }))
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setVotes((v) => ({
+                          ...v,
+                          [c.id]: (v[c.id] || 0) + 1,
+                        }))
+                      }
+                    >
+                      +
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             <label className="block space-y-1">
               <span className="text-sm font-medium">Rejected ballots</span>
               <input
@@ -417,7 +384,7 @@ export function CountForm({
           Save draft
         </Button>
         <Button type="submit" size="lg" disabled={loading}>
-          Submit to cluster agent
+          Submit results
         </Button>
       </div>
     </form>

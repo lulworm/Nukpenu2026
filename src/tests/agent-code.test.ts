@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateAgentCode } from "@/lib/agent-code";
+import { generateAgentCode, suggestAgentCodePrefix } from "@/lib/agent-code";
 
 describe("generateAgentCode", () => {
   it("starts at 001 when none exist", () => {
@@ -42,5 +42,24 @@ describe("generateAgentCode", () => {
         existingCodes: ["PA-ASH-01", "PA-002"],
       }),
     ).toBe("PA-003");
+  });
+});
+
+describe("suggestAgentCodePrefix", () => {
+  it("expands unique first letters", () => {
+    expect(suggestAgentCodePrefix("a")).toBe("ADM-");
+    expect(suggestAgentCodePrefix("p")).toBe("PA-");
+    expect(suggestAgentCodePrefix("m")).toBe("MON-");
+    expect(suggestAgentCodePrefix("o")).toBe("OBS-");
+  });
+
+  it("waits when C is ambiguous, then expands", () => {
+    expect(suggestAgentCodePrefix("c")).toBe("C");
+    expect(suggestAgentCodePrefix("ca")).toBe("CA-");
+    expect(suggestAgentCodePrefix("co")).toBe("COO-");
+  });
+
+  it("leaves codes that already have a hyphen alone", () => {
+    expect(suggestAgentCodePrefix("PA-00")).toBe("PA-00");
   });
 });

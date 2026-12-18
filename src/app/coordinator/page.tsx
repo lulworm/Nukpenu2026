@@ -37,7 +37,8 @@ export default async function CoordinatorHomePage() {
         <div>
           <h2 className="text-2xl font-semibold">Command overview</h2>
           <p className="text-slate-600">
-            Live turnout is operational. Analytics use approved figures only.
+            Live turnout and provisional results from polling agents feed the
+            board as soon as counts are submitted.
           </p>
         </div>
         <Link
@@ -56,7 +57,7 @@ export default async function CoordinatorHomePage() {
         />
         <StatCard label="Male / Female" value={`${liveMale} / ${liveFemale}`} />
         <StatCard
-          label="Centres approved"
+          label="Results recorded"
           value={`${approvedCount ?? 0} / ${centreCount}`}
         />
         <StatCard
@@ -67,8 +68,7 @@ export default async function CoordinatorHomePage() {
 
       <Card>
         <p className="text-sm text-slate-600">
-          Assign existing cluster and polling agents (created in Admin → Accounts)
-          from{" "}
+          Assign polling agents (created in Admin → Accounts) from{" "}
           <Link className="font-medium text-navy underline" href="/coordinator/agents">
             Agents
           </Link>
@@ -76,7 +76,7 @@ export default async function CoordinatorHomePage() {
           <Link className="font-medium text-navy underline" href="/monitor">
             monitoring board
           </Link>{" "}
-          for the full status wall, incidents, and approved results.
+          for the full status wall, incidents, and provisional results.
         </p>
       </Card>
     </div>

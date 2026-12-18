@@ -12,7 +12,6 @@ import type { AppRole } from "@/lib/types";
 const ALL_ROLES: AppRole[] = [
   "admin",
   "coordinator",
-  "cluster_agent",
   "polling_agent",
   "monitor",
   "observer",

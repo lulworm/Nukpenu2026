@@ -30,7 +30,7 @@ export default async function MonitorIncidentsPage() {
       <Card>
         <h2 className="text-xl font-semibold">Open incidents</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Open incidents are shown operationally even before formal approval.
+          Open field incidents for coordinator and monitoring attention.
         </p>
       </Card>
       {((incidents ?? []) as Incident[]).map((inc) => {

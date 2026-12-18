@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { TurnoutKind } from "@/lib/types";
 import { isOverVoting } from "@/lib/reconciliation";
 
@@ -39,11 +40,13 @@ export function VotePad({
   centreId,
   userId,
   delegateCount,
+  votingOpen,
   initial,
 }: {
   centreId: string;
   userId: string;
   delegateCount: number;
+  votingOpen: boolean;
   initial: Totals;
 }) {
   const [totals, setTotals] = useState(initial);
@@ -52,6 +55,9 @@ export function VotePad({
   const [lastKind, setLastKind] = useState<"male" | "female" | "spoilt" | null>(
     null,
   );
+  const [undoOpen, setUndoOpen] = useState(false);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const tapsEnabled = votingOpen;
 
   const flushQueue = useCallback(async () => {
     const supabase = createClient();
@@ -79,6 +85,7 @@ export function VotePad({
   }, [flushQueue]);
 
   async function tap(kind: "male" | "female" | "spoilt") {
+    if (!tapsEnabled) return;
     setError(null);
     const next = { ...totals };
     if (kind === "male") {
@@ -113,22 +120,28 @@ export function VotePad({
     }
   }
 
-  async function undo() {
-    if (!lastKind) return;
-    const undoKind = `undo_${lastKind}` as TurnoutKind;
-    const next = { ...totals };
-    if (lastKind === "male" && next.male > 0) {
-      next.male -= 1;
-      next.voted -= 1;
-    } else if (lastKind === "female" && next.female > 0) {
-      next.female -= 1;
-      next.voted -= 1;
-    } else if (lastKind === "spoilt" && next.spoilt > 0) {
-      next.spoilt -= 1;
-    } else {
+  async function confirmUndo() {
+    if (!tapsEnabled || !lastKind) {
+      setUndoOpen(false);
       return;
     }
-    if (!window.confirm(`Undo last ${lastKind} tap?`)) return;
+    const kind = lastKind;
+    const undoKind = `undo_${kind}` as TurnoutKind;
+    const next = { ...totals };
+    if (kind === "male" && next.male > 0) {
+      next.male -= 1;
+      next.voted -= 1;
+    } else if (kind === "female" && next.female > 0) {
+      next.female -= 1;
+      next.voted -= 1;
+    } else if (kind === "spoilt" && next.spoilt > 0) {
+      next.spoilt -= 1;
+    } else {
+      setUndoOpen(false);
+      return;
+    }
+
+    setUndoBusy(true);
     setTotals(next);
     setLastKind(null);
     const supabase = createClient();
@@ -138,6 +151,8 @@ export function VotePad({
       centre_id: centreId,
       recorded_by: userId,
     });
+    setUndoBusy(false);
+    setUndoOpen(false);
   }
 
   const over = isOverVoting(totals.voted, delegateCount);
@@ -188,10 +203,18 @@ export function VotePad({
         <p className="text-sm text-amber-700">{pending} tap(s) waiting to sync</p>
       ) : null}
 
+      {!tapsEnabled ? (
+        <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
+          Voting is closed for this centre. Tap buttons are locked — use Count
+          for provisional results.
+        </p>
+      ) : null}
+
       <div className="grid gap-3">
         <Button
           size="xl"
           className="w-full bg-sky-600 hover:bg-sky-700"
+          disabled={!tapsEnabled}
           onClick={() => void tap("male")}
         >
           Male +1
@@ -199,6 +222,7 @@ export function VotePad({
         <Button
           size="xl"
           className="w-full bg-fuchsia-600 hover:bg-fuchsia-700"
+          disabled={!tapsEnabled}
           onClick={() => void tap("female")}
         >
           Female +1
@@ -207,6 +231,7 @@ export function VotePad({
           size="xl"
           variant="secondary"
           className="w-full"
+          disabled={!tapsEnabled}
           onClick={() => void tap("spoilt")}
         >
           Spoilt +1
@@ -214,12 +239,30 @@ export function VotePad({
         <Button
           variant="ghost"
           className="w-full"
-          disabled={!lastKind}
-          onClick={() => void undo()}
+          disabled={!tapsEnabled || !lastKind}
+          onClick={() => setUndoOpen(true)}
         >
           Undo last tap
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={undoOpen}
+        title="Undo last tap?"
+        description={
+          lastKind
+            ? `This will remove the last ${lastKind} count from the turnout totals.`
+            : "There is no tap to undo."
+        }
+        confirmLabel="Undo tap"
+        cancelLabel="Keep it"
+        tone="warn"
+        busy={undoBusy}
+        onCancel={() => {
+          if (!undoBusy) setUndoOpen(false);
+        }}
+        onConfirm={() => void confirmUndo()}
+      />
     </div>
   );
 }

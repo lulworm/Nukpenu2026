@@ -184,7 +184,8 @@ export type FinalCountPayload = {
 export const ROLE_HOME: Record<AppRole, string> = {
   admin: "/admin",
   coordinator: "/coordinator",
-  cluster_agent: "/cluster",
+  // Legacy role — workspace removed; accounts keep personal settings only.
+  cluster_agent: "/account",
   polling_agent: "/agent",
   monitor: "/monitor",
   observer: "/monitor",

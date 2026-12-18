@@ -81,19 +81,12 @@ export async function GET() {
   );
   const turnoutMap = new Map(turnouts.map((t) => [t.centre_id, t]));
   const approvedByCentre = new Map<string, Submission>();
-  const pendingByCentre = new Map<string, Submission>();
   for (const submission of submissions) {
     if (
-      submission.status === "approved" &&
+      (submission.status === "approved" || submission.status === "submitted") &&
       !approvedByCentre.has(submission.centre_id)
     ) {
       approvedByCentre.set(submission.centre_id, submission);
-    }
-    if (
-      submission.status === "submitted" &&
-      !pendingByCentre.has(submission.centre_id)
-    ) {
-      pendingByCentre.set(submission.centre_id, submission);
     }
   }
 
@@ -108,11 +101,7 @@ export async function GET() {
       voted_count: 0,
       last_event_at: null,
     },
-    approval: approvedByCentre.has(centre.id)
-      ? "approved"
-      : pendingByCentre.has(centre.id)
-        ? "pending"
-        : "none",
+    approval: approvedByCentre.has(centre.id) ? "approved" : "none",
   }));
 
   const approvedResults: MonitorResult[] = Array.from(
@@ -131,15 +120,6 @@ export async function GET() {
         label: "Over-vote",
         detail: "Voted exceeds delegates.",
         tone: "red",
-      });
-    }
-    if (pendingByCentre.has(centre.id)) {
-      alerts.push({
-        id: `pending-${centre.id}`,
-        centre: centre.name,
-        label: "Pending approval",
-        detail: "Final count awaiting review.",
-        tone: "amber",
       });
     }
   }

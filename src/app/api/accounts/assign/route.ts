@@ -55,86 +55,60 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  if (!["cluster_agent", "polling_agent"].includes(target.role)) {
+  if (target.role !== "polling_agent") {
     return NextResponse.json(
-      { error: "Only cluster and polling agents can be assigned to field posts" },
+      { error: "Only polling agents can be assigned to centres" },
       { status: 400 },
     );
   }
 
-  let clusterId = body.clusterId;
-  let centreId = body.centreId;
-
-  if (target.role === "polling_agent") {
-    if (!centreId) {
-      return NextResponse.json(
-        { error: "Select a polling centre for this agent" },
-        { status: 400 },
-      );
-    }
-    const { data: centre } = await admin
-      .from("ec_centres")
-      .select("id, cluster_id")
-      .eq("id", centreId)
-      .maybeSingle();
-    if (!centre) {
-      return NextResponse.json({ error: "Centre not found" }, { status: 400 });
-    }
-    clusterId = centre.cluster_id;
-  } else {
-    if (!clusterId) {
-      return NextResponse.json(
-        { error: "Select a cluster for this agent" },
-        { status: 400 },
-      );
-    }
-    const { data: cluster } = await admin
-      .from("ec_clusters")
-      .select("id")
-      .eq("id", clusterId)
-      .maybeSingle();
-    if (!cluster) {
-      return NextResponse.json({ error: "Cluster not found" }, { status: 400 });
-    }
-    centreId = null;
+  if (!body.centreId) {
+    return NextResponse.json(
+      { error: "Select a polling centre for this agent" },
+      { status: 400 },
+    );
   }
 
-  const { data: updated, error: updError } = await admin
+  const { data: centre } = await admin
+    .from("ec_centres")
+    .select("id, cluster_id")
+    .eq("id", body.centreId)
+    .maybeSingle();
+
+  if (!centre) {
+    return NextResponse.json({ error: "Centre not found" }, { status: 400 });
+  }
+
+  const clusterId = centre.cluster_id;
+  const centreId = centre.id;
+
+  const { error: updError } = await admin
     .from("ec_profiles")
     .update({
       cluster_id: clusterId,
       centre_id: centreId,
     })
-    .eq("id", body.userId)
-    .select("*")
-    .maybeSingle();
+    .eq("id", target.id);
 
-  if (updError || !updated) {
-    return NextResponse.json(
-      { error: updError?.message ?? "Assignment could not be saved" },
-      { status: 400 },
-    );
+  if (updError) {
+    return NextResponse.json({ error: updError.message }, { status: 400 });
   }
 
   await admin.from("ec_audit_logs").insert({
     actor_id: user.id,
     action: "agent_assigned",
     entity_type: "profile",
-    entity_id: body.userId,
+    entity_id: target.id,
     new_value: {
+      agent_code: target.agent_code,
       cluster_id: clusterId,
       centre_id: centreId,
-      role: target.role,
     },
   });
 
   return NextResponse.json({
-    id: updated.id,
-    agentCode: updated.agent_code,
-    fullName: updated.full_name,
-    role: updated.role,
-    clusterId: updated.cluster_id,
-    centreId: updated.centre_id,
-    isActive: updated.is_active,
+    ok: true,
+    clusterId,
+    centreId,
   });
 }

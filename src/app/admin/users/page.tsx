@@ -3,7 +3,7 @@ import { AgentAssignment } from "@/components/admin/agent-assignment";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole, Centre, Cluster, Profile } from "@/lib/types";
 
-const AGENT_ROLES: AppRole[] = ["cluster_agent", "polling_agent"];
+const AGENT_ROLES: AppRole[] = ["polling_agent"];
 
 export default async function AdminUsersPage() {
   const supabase = await createClient();

@@ -102,22 +102,24 @@ export function buildLocalInsights({
   const ourFocus = ours.map((row) => {
     const trailing = row.rank > 1;
     const verdict = !approvedResults.length
-      ? "No approved counts yet — position is provisional until cluster approvals land."
+      ? "No provisional results yet — waiting on polling agents to submit counts."
       : trailing
         ? `Trailing by ${Math.abs(row.leadOrDeficit).toLocaleString()} votes (${row.share.toFixed(1)}% share).`
-        : `Leading this contest with ${row.share.toFixed(1)}% of approved ballots.`;
+        : `Leading this contest with ${row.share.toFixed(1)}% of recorded ballots.`;
     const actions: string[] = [];
     if (!approvedResults.length) {
-      actions.push("Push cluster agents to approve submitted counts so analytics unlock.");
+      actions.push(
+        "Chase polling agents whose centres have closed but not yet submitted results.",
+      );
     } else if (trailing) {
       actions.push(
-        "Prioritize centres still pending approval — late approvals can swing thin races.",
+        "Prioritize centres still without results — late submissions can swing thin races.",
       );
       actions.push(
-        "Check agent reports in high-delegate centres where turnout is still incomplete.",
+        "Check high-delegate centres where turnout is still incomplete.",
       );
     } else {
-      actions.push("Protect lead: watch spoilt-ballot spikes and returned submissions.");
+      actions.push("Protect lead: watch spoilt-ballot spikes and late corrections.");
       actions.push("Keep polling agents online — stale heartbeats hide late-day swings.");
     }
     return {
@@ -134,10 +136,10 @@ export function buildLocalInsights({
 
   const openIncidents = incidents.filter((i) => i.status !== "resolved");
   const voting = centres.filter((c) => c.status === "voting").length;
-  const pending = centres.filter((c) => c.approval === "pending").length;
+  const missing = centres.filter((c) => c.approval === "none").length;
   const approved = centres.filter((c) => c.approval === "approved").length;
   const fieldSignals = [
-    `${approved}/${centres.length} centres approved into analytics; ${pending} awaiting cluster review.`,
+    `${approved}/${centres.length} centres have provisional results; ${missing} still outstanding.`,
     `${voting} centres still marked voting; turnout coverage is ${centres.reduce((s, c) => s + c.turnout.voted_count, 0).toLocaleString()} of ${centres.reduce((s, c) => s + c.delegate_count, 0).toLocaleString()} delegates.`,
     openIncidents.length
       ? `${openIncidents.length} open field reports — top themes: ${summarizeIncidentThemes(openIncidents)}.`

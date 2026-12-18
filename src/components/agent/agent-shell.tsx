@@ -3,16 +3,8 @@
 import { MobileShell } from "@/components/shell";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { useHeartbeat } from "@/lib/heartbeat";
+import { POLLING_AGENT_NAV } from "@/lib/field-nav";
 import type { Profile } from "@/lib/types";
-
-const NAV = [
-  { href: "/agent", label: "Centre" },
-  { href: "/agent/vote", label: "Vote" },
-  { href: "/agent/booklets", label: "Booklets" },
-  { href: "/agent/count", label: "Count" },
-  { href: "/agent/report", label: "Report" },
-  { href: "/account", label: "Account" },
-];
 
 export function AgentShell({
   profile,
@@ -24,7 +16,11 @@ export function AgentShell({
   useHeartbeat(profile.id);
   return (
     <ToastProvider profile={profile}>
-      <MobileShell title="Polling agent" profile={profile} nav={NAV}>
+      <MobileShell
+        title="Polling agent"
+        profile={profile}
+        nav={[...POLLING_AGENT_NAV]}
+      >
         {children}
       </MobileShell>
     </ToastProvider>

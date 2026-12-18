@@ -1,23 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { UserRound } from "lucide-react";
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -25,40 +13,166 @@ import {
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatPercent, formatTime } from "@/lib/utils";
-import type { InsightBundle } from "@/lib/candidate-insights";
+import { candidatePhotoUrl } from "@/lib/candidate-photo";
+import { formatPercent } from "@/lib/utils";
 import type {
   MonitorAlert,
   MonitorCentre,
   MonitorResult,
 } from "@/lib/monitor-types";
-import type { Candidate, CentreStatus, Office } from "@/lib/types";
+import type { Candidate, Office } from "@/lib/types";
 
 export type { MonitorAlert, MonitorCentre, MonitorResult };
 
-type TabId = "overview" | "results" | "centres" | "insights" | "alerts";
-
-const TABS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "results", label: "Results" },
-  { id: "centres", label: "Centres" },
-  { id: "insights", label: "AI Insights" },
-  { id: "alerts", label: "Alerts" },
+/** High-contrast bars that stay visible on the dark snapshot background. */
+const BAR_COLORS = [
+  "#22c55e",
+  "#38bdf8",
+  "#f43f5e",
+  "#fbbf24",
+  "#2dd4bf",
+  "#fb923c",
+  "#94a3b8",
+  "#4ade80",
+  "#60a5fa",
+  "#f87171",
+  "#eab308",
+  "#14b8a6",
+  "#e2e8f0",
+  "#86efac",
 ];
 
-const STATUS_TONES: Record<
-  CentreStatus,
-  "slate" | "green" | "red" | "amber" | "blue"
-> = {
-  not_open: "slate",
-  voting: "blue",
-  closed: "amber",
-  count_submitted: "amber",
-  approved: "green",
-  discrepancy: "red",
+type Standing = {
+  id: string;
+  name: string;
+  isOurs: boolean;
+  photo: string | null;
+  votes: number;
+  share: number;
+  rank: number;
+  color: string;
 };
 
-const CHART_COLORS = ["#006b3f", "#ce1126", "#0b1220", "#3b82f6", "#f59e0b", "#64748b"];
+function Photo({
+  src,
+  name,
+  size = "md",
+  ring,
+}: {
+  src: string | null;
+  name: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  ring?: string;
+}) {
+  const dims =
+    size === "xl"
+      ? "size-28 sm:size-36"
+      : size === "lg"
+        ? "size-20 sm:size-24"
+        : size === "sm"
+          ? "size-12"
+          : "size-16";
+  return (
+    <div
+      className={`relative overflow-hidden rounded-2xl bg-slate-200 ${dims} ${ring ?? "ring-2 ring-white/80"}`}
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={name} className="size-full object-cover" />
+      ) : (
+        <div className="flex size-full items-center justify-center text-slate-400">
+          <UserRound className="size-1/2" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  hint,
+  tone = "dark",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "dark" | "green" | "gold" | "red" | "slate";
+}) {
+  const tones = {
+    dark: "bg-ndc-black text-white",
+    green: "bg-ndc-green text-white",
+    gold: "bg-amber-500 text-ndc-black",
+    red: "bg-ndc-red text-white",
+    slate: "bg-slate-600 text-white",
+  };
+  return (
+    <div className={`rounded-2xl px-3 py-3 shadow-sm ${tones[tone]}`}>
+      <p className="text-[10px] font-semibold tracking-wide uppercase opacity-80">
+        {label}
+      </p>
+      <p className="mt-1 font-mono text-xl font-semibold tabular-nums sm:text-2xl">
+        {value}
+      </p>
+      {hint ? <p className="mt-0.5 text-[11px] opacity-80">{hint}</p> : null}
+    </div>
+  );
+}
+
+function PairCard({
+  standing,
+  role,
+  totalVotes,
+  accent,
+}: {
+  standing: Standing;
+  role: string;
+  totalVotes: number;
+  accent: "green" | "navy" | "red";
+}) {
+  const accents = {
+    green: "from-ndc-green to-ndc-green-deep ring-ndc-green",
+    navy: "from-navy to-ndc-black ring-navy",
+    red: "from-ndc-red to-red-900 ring-ndc-red",
+  };
+  return (
+    <div
+      className={`relative overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-white shadow-lg ring-2 sm:p-5 ${accents[accent]}`}
+    >
+      <div className="absolute -right-6 -bottom-8 size-36 rounded-full bg-white/10" />
+      <p className="text-xs font-semibold tracking-widest uppercase opacity-80">
+        {role}
+      </p>
+      <div className="mt-3 flex items-end gap-4">
+        <Photo
+          src={standing.photo}
+          name={standing.name}
+          size="xl"
+          ring="ring-4 ring-white"
+        />
+        <div className="min-w-0 flex-1 pb-1">
+          <p className="truncate font-[family-name:var(--font-display)] text-xl font-semibold sm:text-2xl">
+            {standing.name}
+          </p>
+          {standing.isOurs ? (
+            <span className="mt-1 inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white">
+              Our candidate
+            </span>
+          ) : null}
+          <p className="mt-3 font-mono text-3xl font-semibold tabular-nums tracking-tight sm:text-4xl">
+            {standing.votes.toLocaleString()}
+          </p>
+          <p className="mt-1 text-sm opacity-90">
+            {standing.share.toFixed(2)}% · Rank #{standing.rank}
+            {totalVotes > 0
+              ? ` · ${formatPercent(standing.votes, totalVotes)} of recorded`
+              : ""}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Dashboard({
   centres,
@@ -66,9 +180,8 @@ export function Dashboard({
   candidates,
   approvedResults,
   alerts,
-  headline = "Operational turnout",
+  headline = "Election collation",
   showOurCandidateHighlight = true,
-  initialInsights = null,
 }: {
   centres: MonitorCentre[];
   offices: Office[];
@@ -77,14 +190,10 @@ export function Dashboard({
   alerts: MonitorAlert[];
   headline?: string;
   showOurCandidateHighlight?: boolean;
-  initialInsights?: InsightBundle | null;
+  initialInsights?: unknown;
 }) {
-  const [tab, setTab] = useState<TabId>("overview");
   const [officeId, setOfficeId] = useState(offices[0]?.id ?? "");
-  const [cluster, setCluster] = useState("all");
   const [now, setNow] = useState(() => new Date());
-  const [insights, setInsights] = useState<InsightBundle | null>(initialInsights);
-  const [insightsLoading, setInsightsLoading] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -92,97 +201,54 @@ export function Dashboard({
   }, []);
 
   useEffect(() => {
-    if (tab !== "insights") return;
-    let cancelled = false;
-    void (async () => {
-      setInsightsLoading(true);
-      try {
-        const res = await fetch("/api/monitor/insights");
-        if (!res.ok) return;
-        const data = (await res.json()) as InsightBundle;
-        if (!cancelled) setInsights(data);
-      } catch {
-        // Keep local/initial insights.
-      } finally {
-        if (!cancelled) setInsightsLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tab]);
+    if (!officeId && offices[0]?.id) setOfficeId(offices[0].id);
+  }, [offices, officeId]);
 
-  const totals = useMemo(() => {
-    const delegates = centres.reduce((sum, item) => sum + item.delegate_count, 0);
-    const male = centres.reduce((sum, item) => sum + item.turnout.male_count, 0);
-    const female = centres.reduce(
-      (sum, item) => sum + item.turnout.female_count,
-      0,
-    );
-    const spoilt = centres.reduce(
-      (sum, item) => sum + item.turnout.spoilt_count,
-      0,
-    );
-    const voted = male + female;
+  const centreById = useMemo(
+    () => new Map(centres.map((c) => [c.id, c])),
+    [centres],
+  );
+
+  const kpis = useMemo(() => {
+    const totalCentres = centres.length;
+    const recorded = centres.filter((c) => c.approval === "approved").length;
+    const outstanding = totalCentres - recorded;
+    const voted = centres.reduce((s, c) => s + c.turnout.voted_count, 0);
+    const spoilt = centres.reduce((s, c) => s + c.turnout.spoilt_count, 0);
+    const delegates = centres.reduce((s, c) => s + c.delegate_count, 0);
+    const rejectedFromCounts = approvedResults.reduce((sum, result) => {
+      const rejected = result.payload.rejected_by_office ?? {};
+      return (
+        sum +
+        Object.values(rejected).reduce((a, b) => a + Number(b || 0), 0)
+      );
+    }, 0);
+    const validVotes = approvedResults.reduce((sum, result) => {
+      const votes = result.payload.votes ?? {};
+      return sum + Object.values(votes).reduce((a, b) => a + Number(b || 0), 0);
+    }, 0);
     return {
-      delegates,
-      male,
-      female,
-      spoilt,
+      totalCentres,
+      recorded,
+      outstanding,
       voted,
-      approved: centres.filter((c) => c.approval === "approved").length,
-      pending: centres.filter((c) => c.approval === "pending").length,
-      voting: centres.filter((c) => c.status === "voting").length,
+      spoilt,
+      delegates,
+      rejected: Math.max(rejectedFromCounts, spoilt),
+      validVotes,
+      recordedPct: totalCentres ? (recorded / totalCentres) * 100 : 0,
+      outstandingPct: totalCentres ? (outstanding / totalCentres) * 100 : 0,
+      rejectedPct:
+        validVotes + rejectedFromCounts > 0
+          ? (rejectedFromCounts / (validVotes + rejectedFromCounts)) * 100
+          : 0,
     };
-  }, [centres]);
+  }, [centres, approvedResults]);
 
-  const turnoutPie = [
-    { name: "Male", value: totals.male, color: "#006b3f" },
-    { name: "Female", value: totals.female, color: "#ce1126" },
-    { name: "Spoilt", value: totals.spoilt, color: "#94a3b8" },
-  ];
-
-  const clusterBars = useMemo(() => {
-    const map = new Map<
-      string,
-      { label: string; voted: number; delegates: number }
-    >();
-    for (const centre of centres) {
-      const key = centre.cluster_id;
-      const current = map.get(key) ?? {
-        label: centre.cluster_label.replace("Cluster ", "C"),
-        voted: 0,
-        delegates: 0,
-      };
-      current.voted += centre.turnout.voted_count;
-      current.delegates += centre.delegate_count;
-      map.set(key, current);
-    }
-    return Array.from(map.values()).map((row) => ({
-      ...row,
-      pct: row.delegates ? Math.round((row.voted / row.delegates) * 1000) / 10 : 0,
-    }));
-  }, [centres]);
-
-  const statusSeries = useMemo(() => {
-    const keys: CentreStatus[] = [
-      "not_open",
-      "voting",
-      "closed",
-      "count_submitted",
-      "approved",
-      "discrepancy",
-    ];
-    return keys.map((status) => ({
-      status: status.replaceAll("_", " "),
-      count: centres.filter((c) => c.status === status).length,
-    }));
-  }, [centres]);
-
-  const officeCandidates = useMemo(() => {
+  const standings = useMemo((): Standing[] => {
     const field = candidates.filter((c) => c.office_id === officeId);
-    return field
-      .map((candidate) => {
+    const tallies = field
+      .map((candidate, index) => {
         const votes = approvedResults.reduce(
           (sum, result) =>
             sum + Number(result.payload.votes?.[candidate.id] ?? 0),
@@ -192,533 +258,525 @@ export function Dashboard({
           id: candidate.id,
           name: candidate.full_name,
           isOurs: candidate.is_ours,
+          photo: candidatePhotoUrl(candidate.photo_path),
           votes,
+          color: BAR_COLORS[index % BAR_COLORS.length],
         };
       })
       .sort((a, b) => b.votes - a.votes);
+    const total = tallies.reduce((s, row) => s + row.votes, 0);
+    return tallies.map((row, index) => ({
+      ...row,
+      share: total > 0 ? (row.votes / total) * 100 : 0,
+      rank: index + 1,
+      color: BAR_COLORS[index % BAR_COLORS.length],
+    }));
   }, [candidates, officeId, approvedResults]);
 
-  const radarData = useMemo(() => {
-    return offices.map((office) => {
-      const field = candidates.filter((c) => c.office_id === office.id);
-      const ours = field.find((c) => c.is_ours);
-      const tallies = field.map((candidate) =>
-        approvedResults.reduce(
-          (sum, result) =>
-            sum + Number(result.payload.votes?.[candidate.id] ?? 0),
-          0,
-        ),
-      );
-      const max = Math.max(0, ...tallies);
-      const ourVotes = ours
-        ? approvedResults.reduce(
-            (sum, result) =>
-              sum + Number(result.payload.votes?.[ours.id] ?? 0),
-            0,
-          )
-        : 0;
-      return {
-        office: office.name.replace("General ", "").slice(0, 14),
-        ours: ourVotes,
-        fieldMax: max,
-      };
-    });
-  }, [offices, candidates, approvedResults]);
-
-  const filteredCentres = centres
-    .filter((centre) => cluster === "all" || centre.cluster_id === cluster)
-    .slice()
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, {
-        sensitivity: "base",
-        numeric: true,
-      }),
+  const officeTotalVotes = standings.reduce((s, row) => s + row.votes, 0);
+  const officeRejected = useMemo(() => {
+    return approvedResults.reduce(
+      (sum, result) =>
+        sum + Number(result.payload.rejected_by_office?.[officeId] ?? 0),
+      0,
     );
+  }, [approvedResults, officeId]);
 
-  const clusters = Array.from(
-    new Map(
-      centres.map((centre) => [
-        centre.cluster_id,
-        { id: centre.cluster_id, label: centre.cluster_label },
-      ]),
-    ).values(),
-  );
+  const pairing = useMemo(() => {
+    const leader = standings[0] ?? null;
+    const second = standings[1] ?? null;
+    const ours = standings.find((s) => s.isOurs) ?? null;
+
+    if (!leader) return { left: null, right: null, margin: 0, story: "" };
+
+    if (!showOurCandidateHighlight || !ours) {
+      return {
+        left: leader,
+        right: second,
+        margin: second ? Math.abs(leader.votes - second.votes) : 0,
+        story: second
+          ? `Top two · gap ${Math.abs(leader.votes - second.votes).toLocaleString()} votes`
+          : "Only one candidate on the slate",
+      };
+    }
+
+    if (ours.id === leader.id) {
+      return {
+        left: ours,
+        right: second,
+        margin: second ? ours.votes - second.votes : 0,
+        story: second
+          ? `Our candidate leads by ${Math.abs(ours.votes - second.votes).toLocaleString()} votes`
+          : "Our candidate is unopposed in recorded results",
+      };
+    }
+
+    return {
+      left: leader,
+      right: ours,
+      margin: leader.votes - ours.votes,
+      story: `Trailing the leader by ${Math.abs(leader.votes - ours.votes).toLocaleString()} votes (${(leader.share - ours.share).toFixed(1)} pts)`,
+    };
+  }, [standings, showOurCandidateHighlight]);
+
+  const maxVotes = Math.max(1, ...standings.map((s) => s.votes));
+
+  const clusterRows = useMemo(() => {
+    const clusters = new Map<
+      string,
+      {
+        id: string;
+        label: string;
+        total: number;
+        recorded: number;
+        ourVotes: number;
+        leaderVotes: number;
+      }
+    >();
+
+    for (const centre of centres) {
+      const row = clusters.get(centre.cluster_id) ?? {
+        id: centre.cluster_id,
+        label: centre.cluster_label,
+        total: 0,
+        recorded: 0,
+        ourVotes: 0,
+        leaderVotes: 0,
+      };
+      row.total += 1;
+      if (centre.approval === "approved") row.recorded += 1;
+      clusters.set(centre.cluster_id, row);
+    }
+
+    const oursId = standings.find((s) => s.isOurs)?.id;
+    const leaderId = standings[0]?.id;
+
+    for (const result of approvedResults) {
+      const centre = centreById.get(result.centre_id);
+      if (!centre) continue;
+      const row = clusters.get(centre.cluster_id);
+      if (!row) continue;
+      if (oursId) {
+        row.ourVotes += Number(result.payload.votes?.[oursId] ?? 0);
+      }
+      if (leaderId) {
+        row.leaderVotes += Number(result.payload.votes?.[leaderId] ?? 0);
+      }
+    }
+
+    return Array.from(clusters.values()).sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
+    );
+  }, [centres, approvedResults, centreById, standings]);
+
+  const clusterChart = clusterRows.map((row) => ({
+    label: row.label.replace(/^Cluster\s*/i, "C"),
+    recorded: row.recorded,
+    outstanding: Math.max(0, row.total - row.recorded),
+    our: row.ourVotes,
+  }));
+
+  const selectedOffice = offices.find((o) => o.id === officeId);
 
   return (
-    <div className="flex h-[calc(100dvh-5.5rem)] flex-col gap-3 overflow-hidden lg:h-[calc(100dvh-4.25rem)]">
-      <header className="admin-fade-up flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl bg-ndc-green-deep px-4 py-3 text-white">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Badge tone="red">LIVE</Badge>
-            <h1 className="truncate font-[family-name:var(--font-display)] text-xl font-semibold">
-              {headline}
-            </h1>
+    <div className="space-y-4 pb-6">
+      <header className="admin-fade-up relative overflow-hidden rounded-3xl bg-ndc-green-deep px-4 py-4 text-white sm:px-6">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-40"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 12% 20%, rgba(206,17,38,0.45), transparent 40%), radial-gradient(circle at 90% 0%, rgba(255,255,255,0.16), transparent 35%)",
+          }}
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="red">LIVE</Badge>
+              <h1 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight sm:text-2xl">
+                {headline}
+              </h1>
+            </div>
+            <p className="mt-1 text-sm text-white/75">
+              Provisional results from polling agents ·{" "}
+              {selectedOffice?.name ?? "Select a position"}
+            </p>
           </div>
-          <p className="mt-1 text-xs text-white/70">
-            {totals.voted.toLocaleString()} / {totals.delegates.toLocaleString()}{" "}
-            voted · {totals.approved} approved · {alerts.length} alerts
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
           <div className="text-right">
-            <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight">
+            <p className="font-mono text-2xl font-semibold tabular-nums">
               {now.toLocaleTimeString()}
             </p>
-            <p className="text-[11px] text-white/60">Local command clock</p>
-          </div>
-          <div className="hidden rounded-xl bg-white/10 px-3 py-2 text-xs sm:block">
-            <p>
-              Pending{" "}
-              <strong className="tabular-nums">{totals.pending}</strong>
-            </p>
-            <p>
-              Voting{" "}
-              <strong className="tabular-nums">{totals.voting}</strong>
-            </p>
+            <p className="text-[11px] text-white/60">Command clock</p>
           </div>
         </div>
-      </header>
 
-      <div className="flex shrink-0 gap-1 overflow-x-auto pb-1">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition ${
-              tab === item.id
-                ? "bg-ndc-green text-white shadow"
-                : "bg-white text-slate-600 hover:bg-ndc-mist"
-            }`}
-          >
-            {item.label}
-            {item.id === "alerts" && alerts.length ? (
-              <span className="ml-2 rounded-full bg-ndc-red px-1.5 py-0.5 text-[10px] text-white">
-                {alerts.length}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === "overview" ? (
-          <div className="grid h-full gap-3 lg:grid-cols-12">
-            <Card className="flex h-full min-h-0 flex-col border-0 shadow-sm lg:col-span-3">
-              <h2 className="text-sm font-semibold">Turnout mix</h2>
-              <div className="min-h-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={turnoutPie}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius="55%"
-                      outerRadius="80%"
-                      paddingAngle={2}
-                    >
-                      {turnoutPie.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <p className="text-center text-xs text-slate-500">
-                {formatPercent(totals.voted, totals.delegates)} of delegates
-              </p>
-            </Card>
-
-            <Card className="flex h-full min-h-0 flex-col border-0 shadow-sm lg:col-span-5">
-              <h2 className="text-sm font-semibold">Cluster turnout %</h2>
-              <div className="min-h-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={clusterBars}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} unit="%" />
-                    <Tooltip />
-                    <Bar dataKey="pct" fill="#006b3f" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-
-            <Card className="flex h-full min-h-0 flex-col border-0 shadow-sm lg:col-span-4">
-              <h2 className="text-sm font-semibold">Centre status</h2>
-              <div className="min-h-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={statusSeries}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="status" tick={{ fontSize: 10 }} hide />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    <Area
-                      type="monotone"
-                      dataKey="count"
-                      stroke="#ce1126"
-                      fill="#ce112633"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pt-1">
-                {statusSeries.map((row) => (
-                  <span
-                    key={row.status}
-                    className="rounded-full bg-ndc-mist px-2 py-1 text-[11px] whitespace-nowrap"
-                  >
-                    {row.status}: <strong>{row.count}</strong>
-                  </span>
-                ))}
-              </div>
-            </Card>
-          </div>
-        ) : null}
-
-        {tab === "results" ? (
-          <div className="grid h-full gap-3 lg:grid-cols-12">
-            <Card className="flex h-full min-h-0 flex-col border-0 shadow-sm lg:col-span-7">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Position results</h2>
-                <select
-                  className="rounded-lg border border-slate-200 px-2 py-1 text-sm"
-                  value={officeId}
-                  onChange={(e) => setOfficeId(e.target.value)}
-                >
-                  {offices.map((office) => (
-                    <option key={office.id} value={office.id}>
-                      {office.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="min-h-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={officeCandidates} layout="vertical" margin={{ left: 24 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 11 }} />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{ fontSize: 11 }}
-                    />
-                    <Tooltip />
-                    <Bar dataKey="votes" radius={[0, 8, 8, 0]}>
-                      {officeCandidates.map((entry, index) => (
-                        <Cell
-                          key={entry.id}
-                          fill={
-                            showOurCandidateHighlight && entry.isOurs
-                              ? "#006b3f"
-                              : CHART_COLORS[index % CHART_COLORS.length]
-                          }
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-
-            <Card className="flex h-full min-h-0 flex-col border-0 shadow-sm lg:col-span-5">
-              <h2 className="text-sm font-semibold">Our slate vs field max</h2>
-              <div className="min-h-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadarChart data={radarData}>
-                    <PolarGrid />
-                    <PolarAngleAxis dataKey="office" tick={{ fontSize: 10 }} />
-                    <PolarRadiusAxis tick={{ fontSize: 10 }} />
-                    <Radar
-                      name="Ours"
-                      dataKey="ours"
-                      stroke="#006b3f"
-                      fill="#006b3f"
-                      fillOpacity={0.35}
-                    />
-                    <Radar
-                      name="Field max"
-                      dataKey="fieldMax"
-                      stroke="#ce1126"
-                      fill="#ce1126"
-                      fillOpacity={0.15}
-                    />
-                    <Legend />
-                    <Tooltip />
-                  </RadarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          </div>
-        ) : null}
-
-        {tab === "centres" ? (
-          <div className="flex h-full min-h-0 flex-col gap-2">
-            <div className="flex shrink-0 gap-2 overflow-x-auto">
-              <button
-                type="button"
-                onClick={() => setCluster("all")}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                  cluster === "all"
-                    ? "bg-ndc-green text-white"
-                    : "bg-white text-slate-600"
+        {alerts.length > 0 ? (
+          <div className="relative mt-3 flex flex-wrap gap-2">
+            {alerts.slice(0, 4).map((alert) => (
+              <span
+                key={alert.id}
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  alert.tone === "red"
+                    ? "bg-ndc-red/90 text-white"
+                    : "bg-amber-400 text-ndc-black"
                 }`}
               >
-                All clusters
-              </button>
-              {clusters.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setCluster(item.id)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                    cluster === item.id
-                      ? "bg-ndc-green text-white"
-                      : "bg-white text-slate-600"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto pr-1">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {filteredCentres.map((centre) => {
-                  const pct = centre.delegate_count
-                    ? centre.turnout.voted_count / centre.delegate_count
-                    : 0;
-                  return (
-                    <Card
-                      key={centre.id}
-                      className="border-0 p-3 shadow-sm transition hover:-translate-y-0.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs text-slate-500">
-                            {centre.code} · {centre.cluster_label}
-                          </p>
-                          <h3 className="truncate text-sm font-semibold">
-                            {centre.name}
-                          </h3>
-                        </div>
-                        <Badge tone={STATUS_TONES[centre.status]}>
-                          {centre.status.replaceAll("_", " ")}
-                        </Badge>
-                      </div>
-                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-ndc-green transition-all duration-500"
-                          style={{ width: `${Math.min(100, pct * 100)}%` }}
-                        />
-                      </div>
-                      <div className="mt-2 flex items-center justify-between text-xs">
-                        <span className="tabular-nums">
-                          {centre.turnout.voted_count}/{centre.delegate_count}
-                        </span>
-                        <Badge
-                          tone={
-                            centre.approval === "approved"
-                              ? "green"
-                              : centre.approval === "pending"
-                                ? "amber"
-                                : "slate"
-                          }
-                        >
-                          {centre.approval}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Last: {formatTime(centre.turnout.last_event_at)}
-                      </p>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
+                {alert.label}: {alert.centre}
+              </span>
+            ))}
+            {alerts.length > 4 ? (
+              <span className="rounded-full bg-white/15 px-3 py-1 text-xs">
+                +{alerts.length - 4} more
+              </span>
+            ) : null}
           </div>
         ) : null}
+      </header>
 
-        {tab === "insights" ? (
-          <div className="grid h-full min-h-0 gap-3 lg:grid-cols-12">
-            <Card className="flex min-h-0 flex-col overflow-auto border-0 shadow-sm lg:col-span-7">
-              <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <Kpi
+          label="Polling centres"
+          value={kpis.totalCentres.toLocaleString()}
+          tone="dark"
+        />
+        <Kpi
+          label="Results in"
+          value={kpis.recorded.toLocaleString()}
+          hint={`${kpis.recordedPct.toFixed(1)}% of centres`}
+          tone="green"
+        />
+        <Kpi
+          label="Outstanding"
+          value={kpis.outstanding.toLocaleString()}
+          hint={`${kpis.outstandingPct.toFixed(1)}% still due`}
+          tone="gold"
+        />
+        <Kpi
+          label="Valid votes"
+          value={kpis.validVotes.toLocaleString()}
+          hint="From recorded counts"
+          tone="green"
+        />
+        <Kpi
+          label="Rejected / spoilt"
+          value={kpis.rejected.toLocaleString()}
+          hint={`${kpis.rejectedPct.toFixed(2)}% of ballots counted`}
+          tone="red"
+        />
+        <Kpi
+          label="Live turnout"
+          value={kpis.voted.toLocaleString()}
+          hint={formatPercent(kpis.voted, kpis.delegates)}
+          tone="slate"
+        />
+      </div>
+
+      {offices.length > 1 ? (
+        <div className="flex gap-1 overflow-x-auto pb-1">
+          {offices.map((office) => (
+            <button
+              key={office.id}
+              type="button"
+              onClick={() => setOfficeId(office.id)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition ${
+                officeId === office.id
+                  ? "bg-ndc-green text-white shadow"
+                  : "bg-white text-slate-600 hover:bg-ndc-mist"
+              }`}
+            >
+              {office.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {standings.length === 0 ? (
+        <Card className="border-0 py-12 text-center shadow-sm">
+          <p className="text-slate-600">
+            No candidates configured for this position yet.
+          </p>
+        </Card>
+      ) : (
+        <>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
                 <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
-                  Live AI · our candidates
+                  Head-to-head
                 </h2>
-                <Badge tone={insights?.confidence === "high" ? "green" : "amber"}>
-                  {insightsLoading
-                    ? "Refreshing…"
-                    : `${insights?.confidence ?? "low"} confidence`}
-                </Badge>
+                <p className="text-sm text-slate-600">{pairing.story}</p>
               </div>
-              {(insights?.ourFocus ?? []).length === 0 ? (
-                <p className="text-sm text-slate-600">
-                  Mark our slate in Admin → Settings to unlock focused race
-                  analysis.
+              {officeTotalVotes > 0 ? (
+                <p className="text-sm text-slate-500">
+                  {officeTotalVotes.toLocaleString()} valid ·{" "}
+                  {officeRejected.toLocaleString()} rejected (this position)
                 </p>
               ) : (
-                <div className="space-y-3">
-                  {insights?.ourFocus.map((focus) => (
-                    <div
-                      key={`${focus.officeName}-${focus.candidateName}`}
-                      className="rounded-2xl border border-ndc-green/15 bg-ndc-mist/70 p-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-semibold tracking-wide text-ndc-green uppercase">
-                            {focus.officeName}
-                          </p>
-                          <h3 className="text-base font-semibold">
-                            {focus.candidateName}
-                          </h3>
-                        </div>
-                        <div className="text-right text-sm">
-                          <p className="font-semibold tabular-nums">
-                            Rank #{focus.rank} · {focus.votes.toLocaleString()}{" "}
-                            votes
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {focus.share.toFixed(1)}% share
-                            {focus.leadOrDeficit < 0
-                              ? ` · −${Math.abs(focus.leadOrDeficit)}`
-                              : " · leading"}
-                          </p>
-                        </div>
-                      </div>
-                      <p className="mt-2 text-sm text-slate-700">{focus.verdict}</p>
-                      <ul className="mt-2 space-y-1 text-xs text-slate-600">
-                        {focus.actions.map((action) => (
-                          <li key={action}>• {action}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
+                <p className="text-sm text-amber-700">
+                  Waiting on first provisional counts…
+                </p>
               )}
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              {pairing.left ? (
+                <PairCard
+                  standing={pairing.left}
+                  role={
+                    pairing.left.isOurs
+                      ? "Our candidate"
+                      : pairing.left.rank === 1
+                        ? "Leading"
+                        : `Rank #${pairing.left.rank}`
+                  }
+                  totalVotes={officeTotalVotes}
+                  accent={pairing.left.isOurs ? "green" : "navy"}
+                />
+              ) : null}
+              {pairing.right ? (
+                <PairCard
+                  standing={pairing.right}
+                  role={
+                    pairing.right.isOurs
+                      ? "Our candidate"
+                      : pairing.right.rank === 2
+                        ? "Runner-up"
+                        : `Rank #${pairing.right.rank}`
+                  }
+                  totalVotes={officeTotalVotes}
+                  accent={pairing.right.isOurs ? "green" : "red"}
+                />
+              ) : (
+                <Card className="flex items-center justify-center border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500">
+                  No challenger in recorded results yet
+                </Card>
+              )}
+            </div>
+
+            {pairing.left && pairing.right ? (
+              <div className="grid gap-2 rounded-2xl bg-white px-4 py-3 shadow-sm sm:grid-cols-3">
+                <div>
+                  <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                    Vote gap
+                  </p>
+                  <p className="font-mono text-2xl font-semibold tabular-nums">
+                    {Math.abs(pairing.margin).toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                    Share gap
+                  </p>
+                  <p className="font-mono text-2xl font-semibold tabular-nums">
+                    {Math.abs(pairing.left.share - pairing.right.share).toFixed(
+                      1,
+                    )}
+                    pts
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                    Centres reporting
+                  </p>
+                  <p className="font-mono text-2xl font-semibold tabular-nums">
+                    {kpis.recorded}/{kpis.totalCentres}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="overflow-hidden rounded-3xl bg-ndc-black px-3 pt-5 pb-4 text-white sm:px-5">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2 px-1">
+              <div>
+                <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
+                  Preference snapshot
+                </h2>
+                <p className="text-sm text-white/60">
+                  Share of recorded ballots for {selectedOffice?.name}
+                </p>
+              </div>
+            </div>
+            <div className="flex min-h-[320px] items-end justify-evenly gap-2 overflow-x-auto px-1 pb-2 sm:gap-3">
+              {standings.map((standing) => {
+                const barHeight = Math.max(
+                  28,
+                  Math.round((standing.votes / maxVotes) * 220),
+                );
+                return (
+                  <div
+                    key={standing.id}
+                    className="flex w-14 shrink-0 flex-col items-stretch sm:w-16 md:w-[4.5rem]"
+                  >
+                    <p className="mb-1 text-center text-xs font-semibold tabular-nums text-white">
+                      {standing.share.toFixed(1)}%
+                    </p>
+                    {/* Photo + bar stack: photo stays on top and rises as the bar grows */}
+                    <div className="flex w-full flex-col items-stretch">
+                      <div
+                        className={`relative aspect-square w-full overflow-hidden rounded-t-lg bg-slate-700 ${
+                          standing.isOurs
+                            ? "ring-2 ring-emerald-300 ring-offset-1 ring-offset-ndc-black"
+                            : "ring-1 ring-white/70"
+                        }`}
+                      >
+                        {standing.photo ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={standing.photo}
+                            alt={standing.name}
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex size-full items-center justify-center text-slate-400">
+                            <UserRound className="size-1/2" />
+                          </div>
+                        )}
+                      </div>
+                      <div
+                        className="flex w-full flex-col items-center justify-end transition-[height] duration-700 ease-out"
+                        style={{
+                          height: `${barHeight}px`,
+                          background: standing.color,
+                        }}
+                      >
+                        <p className="px-0.5 pb-1.5 text-center font-mono text-[10px] font-bold text-ndc-black tabular-nums drop-shadow-sm sm:text-xs">
+                          {standing.votes.toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                    <p
+                      className={`mt-2 line-clamp-2 h-10 text-center text-[10px] leading-tight sm:text-[11px] ${
+                        standing.isOurs
+                          ? "font-semibold text-emerald-300"
+                          : "text-white/80"
+                      }`}
+                    >
+                      {standing.name.split(" ").slice(-2).join(" ")}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="grid gap-3 lg:grid-cols-12">
+            <Card className="border-0 shadow-sm lg:col-span-5">
+              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
+                Results by cluster
+              </h2>
+              <p className="text-sm text-slate-600">
+                Centres reported vs still outstanding
+              </p>
+              <div className="mt-3 h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={clusterChart}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar
+                      dataKey="recorded"
+                      name="Results in"
+                      stackId="a"
+                      fill="#006b3f"
+                      radius={[0, 0, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="outstanding"
+                      name="Outstanding"
+                      stackId="a"
+                      fill="#f59e0b"
+                      radius={[6, 6, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </Card>
 
-            <div className="flex min-h-0 flex-col gap-3 lg:col-span-5">
-              <Card className="min-h-0 flex-1 overflow-auto border-0 shadow-sm">
-                <h3 className="text-sm font-semibold">Field & agent signals</h3>
-                <ul className="mt-2 space-y-2 text-sm text-slate-700">
-                  {(insights?.fieldSignals ?? []).map((signal) => (
-                    <li
-                      key={signal}
-                      className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed"
-                    >
-                      {signal}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-              <Card className="min-h-0 flex-1 overflow-auto border-0 shadow-sm">
-                <h3 className="text-sm font-semibold">Social / media pulse</h3>
-                <div className="mt-2 space-y-2">
-                  {(insights?.socialSignals ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      No fresh social signals pulled yet. Insights still combine
-                      collation totals with agent incident reports.
-                    </p>
-                  ) : (
-                    insights?.socialSignals.map((signal) => (
-                      <div
-                        key={`${signal.source}-${signal.summary}`}
-                        className="rounded-xl border border-slate-100 px-3 py-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold">{signal.source}</p>
-                          <Badge
-                            tone={
-                              signal.tone === "positive"
-                                ? "green"
-                                : signal.tone === "negative"
-                                  ? "red"
-                                  : "slate"
-                            }
+            <Card className="overflow-hidden border-0 p-0 shadow-sm lg:col-span-7">
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-amber-400 text-ndc-black">
+                    <tr>
+                      <th className="px-3 py-3 font-semibold">Cluster</th>
+                      <th className="px-3 py-3 font-semibold">Results in</th>
+                      <th className="px-3 py-3 font-semibold">Our votes</th>
+                      <th className="px-3 py-3 font-semibold">Leader</th>
+                      <th className="px-3 py-3 font-semibold">Gap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clusterRows.map((row) => {
+                      const gap = row.ourVotes - row.leaderVotes;
+                      return (
+                        <tr
+                          key={row.id}
+                          className="border-b border-slate-100 odd:bg-white even:bg-ndc-mist/40"
+                        >
+                          <td className="px-3 py-2.5 font-medium">
+                            {row.label}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono tabular-nums">
+                            {row.recorded}/{row.total}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono font-semibold text-ndc-green tabular-nums">
+                            {row.ourVotes.toLocaleString()}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono tabular-nums">
+                            {row.leaderVotes.toLocaleString()}
+                          </td>
+                          <td
+                            className={`px-3 py-2.5 font-mono font-semibold tabular-nums ${
+                              gap > 0
+                                ? "text-ndc-green"
+                                : gap < 0
+                                  ? "text-ndc-red"
+                                  : "text-slate-500"
+                            }`}
                           >
-                            {signal.tone}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">
-                          {signal.summary}
-                        </p>
-                        {signal.url ? (
-                          <a
-                            href={signal.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-block text-[11px] font-semibold text-ndc-green"
-                          >
-                            Open source
-                          </a>
-                        ) : null}
-                      </div>
-                    ))
-                  )}
-                </div>
-                <div className="mt-3 min-h-28">
-                  <ResponsiveContainer width="100%" height={110}>
-                    <LineChart
-                      data={(insights?.ourFocus ?? []).map((row) => ({
-                        office: row.officeName.slice(0, 10),
-                        share: Number(row.share.toFixed(1)),
-                      }))}
-                    >
-                      <XAxis dataKey="office" tick={{ fontSize: 10 }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} unit="%" />
-                      <Tooltip />
-                      <Line
-                        type="monotone"
-                        dataKey="share"
-                        stroke="#006b3f"
-                        strokeWidth={2}
-                        dot
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-            </div>
-          </div>
-        ) : null}
-
-        {tab === "alerts" ? (
-          <div className="h-full min-h-0 overflow-auto">
-            {alerts.length === 0 ? (
-              <Card className="border-emerald-200 bg-emerald-50 text-emerald-900">
-                No active operational alerts.
-              </Card>
-            ) : (
-              <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
-                {alerts.map((alert) => (
-                  <Card
-                    key={alert.id}
-                    className={
-                      alert.tone === "red"
-                        ? "border-red-200 bg-red-50"
-                        : "border-amber-200 bg-amber-50"
-                    }
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="font-semibold">{alert.label}</h3>
-                        <p className="text-sm">{alert.centre}</p>
-                        <p className="mt-1 text-xs text-slate-600">
-                          {alert.detail}
-                        </p>
-                      </div>
-                      <Badge tone={alert.tone}>{alert.tone}</Badge>
-                    </div>
-                  </Card>
-                ))}
+                            {gap > 0 ? "+" : ""}
+                            {gap.toLocaleString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </div>
-        ) : null}
-      </div>
+            </Card>
+          </section>
+
+          <section>
+            <h2 className="mb-3 font-[family-name:var(--font-display)] text-lg font-semibold">
+              Full field
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {standings.map((standing) => (
+                <Card
+                  key={standing.id}
+                  className={`flex items-center gap-3 border-0 py-3 shadow-sm ${
+                    standing.isOurs ? "ring-2 ring-ndc-green/40" : ""
+                  }`}
+                >
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ndc-red text-xs font-bold text-white">
+                    {standing.rank}
+                  </span>
+                  <Photo src={standing.photo} name={standing.name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">
+                      {standing.name}
+                    </p>
+                    <p className="font-mono text-sm tabular-nums text-slate-700">
+                      {standing.votes.toLocaleString()} ·{" "}
+                      {standing.share.toFixed(1)}%
+                    </p>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

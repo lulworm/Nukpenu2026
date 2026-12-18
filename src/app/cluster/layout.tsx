@@ -1,15 +1,10 @@
-import { requireProfile } from "@/lib/auth";
-import { ClusterShell } from "@/components/cluster/cluster-shell";
+import { redirect } from "next/navigation";
 
-export default async function ClusterLayout({
-  children,
+/** Cluster agent workspace retired — agents report to the coordinator. */
+export default function ClusterLayout({
+  children: _children,
 }: {
   children: React.ReactNode;
 }) {
-  const { profile } = await requireProfile([
-    "cluster_agent",
-    "admin",
-    "coordinator",
-  ]);
-  return <ClusterShell profile={profile}>{children}</ClusterShell>;
+  redirect("/account");
 }

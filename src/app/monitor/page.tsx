@@ -63,20 +63,14 @@ export default async function MonitorPage() {
     turnouts.map((turnout) => [turnout.centre_id, turnout]),
   );
 
+  // Submitted and approved both count as recorded results (no cluster gate).
   const approvedByCentre = new Map<string, Submission>();
-  const pendingByCentre = new Map<string, Submission>();
   for (const submission of submissions) {
     if (
-      submission.status === "approved" &&
+      (submission.status === "approved" || submission.status === "submitted") &&
       !approvedByCentre.has(submission.centre_id)
     ) {
       approvedByCentre.set(submission.centre_id, submission);
-    }
-    if (
-      submission.status === "submitted" &&
-      !pendingByCentre.has(submission.centre_id)
-    ) {
-      pendingByCentre.set(submission.centre_id, submission);
     }
   }
 
@@ -91,11 +85,7 @@ export default async function MonitorPage() {
       voted_count: 0,
       last_event_at: null,
     },
-    approval: approvedByCentre.has(centre.id)
-      ? "approved"
-      : pendingByCentre.has(centre.id)
-        ? "pending"
-        : "none",
+    approval: approvedByCentre.has(centre.id) ? "approved" : "none",
   }));
 
   const approvedResults: MonitorResult[] = Array.from(
@@ -133,15 +123,6 @@ export default async function MonitorPage() {
         centre: centre.name,
         label: "Centre not open",
         detail: "Voting has not started at this centre.",
-        tone: "amber",
-      });
-    }
-    if (pendingByCentre.has(centre.id)) {
-      alerts.push({
-        id: `pending-${centre.id}`,
-        centre: centre.name,
-        label: "Pending approval",
-        detail: "A final count is waiting for review.",
         tone: "amber",
       });
     }

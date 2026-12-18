@@ -11,7 +11,6 @@ const bodySchema = z.object({
   role: z.enum([
     "admin",
     "coordinator",
-    "cluster_agent",
     "polling_agent",
     "monitor",
     "observer",

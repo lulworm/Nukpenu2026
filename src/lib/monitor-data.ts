@@ -51,11 +51,11 @@ export async function loadMonitorData() {
     ((turnouts ?? []) as CentreTurnout[]).map((t) => [t.centre_id, t]),
   );
   const approvedFinals = ((submissions ?? []) as Submission[]).filter(
-    (s) => s.kind === "final_count" && s.status === "approved",
+    (s) =>
+      s.kind === "final_count" &&
+      (s.status === "approved" || s.status === "submitted"),
   );
-  const pending = ((submissions ?? []) as Submission[]).filter(
-    (s) => s.status === "submitted",
-  );
+  const pending: Submission[] = [];
 
   const live = {
     voted: 0,
@@ -112,7 +112,7 @@ export async function loadMonitorData() {
 
   for (const p of (profiles ?? []) as Profile[]) {
     if (
-      (p.role === "polling_agent" || p.role === "cluster_agent") &&
+      p.role === "polling_agent" &&
       p.last_heartbeat_at &&
       now - new Date(p.last_heartbeat_at).getTime() > staleMs
     ) {
@@ -123,15 +123,6 @@ export async function loadMonitorData() {
         detail: `${p.full_name} last seen ${p.last_heartbeat_at}`,
       });
     }
-  }
-
-  if (pending.length) {
-    alerts.push({
-      id: "pending-approvals",
-      tone: "info",
-      title: `${pending.length} submission(s) awaiting approval`,
-      detail: "Cluster agents must approve before analytics include them",
-    });
   }
 
   const resultsByCandidate: Record<string, number> = {};

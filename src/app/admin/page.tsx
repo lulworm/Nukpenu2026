@@ -73,7 +73,7 @@ export default async function AdminHomePage() {
     {
       href: "/monitor",
       title: "Live monitor",
-      body: "Turnout wall, approvals, and our-candidate performance.",
+      body: "Turnout wall, provisional results, and our-candidate performance.",
       tag: "Live",
       icon: ShieldCheck,
       tone: "bg-emerald-100 text-emerald-800",

@@ -26,6 +26,7 @@ export function MonitorShell({
         profile={profile}
         nav={NAV}
         compact
+        fullBleed
       >
         {children}
       </DesktopShell>

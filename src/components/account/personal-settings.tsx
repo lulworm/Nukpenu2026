@@ -105,6 +105,16 @@ export function PersonalSettings({
         </Link>
       </div>
 
+      {profile.role === "cluster_agent" ? (
+        <Card className="border-amber-200 bg-amber-50">
+          <p className="text-sm text-amber-900">
+            The cluster agent role has been retired. Polling agents now submit
+            results directly to the system for the coordinator. Ask an admin to
+            reassign this account.
+          </p>
+        </Card>
+      ) : null}
+
       <Card className="space-y-3 border-0 shadow-[0_12px_32px_-20px_rgba(11,18,32,0.45)]">
         <h2 className="font-semibold">Your login</h2>
         <dl className="grid gap-2 text-sm">

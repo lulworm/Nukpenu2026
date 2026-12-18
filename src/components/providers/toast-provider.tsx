@@ -112,17 +112,11 @@ export function ToastProvider({
           const key = `sub-${row.id}-${row.status}`;
           if (seen.current.has(key)) return;
           seen.current.add(key);
-          if (row.status === "submitted") {
-            scheduleToast(
-              "info",
-              "Count submitted",
-              "A centre sent a provisional final count.",
-            );
-          } else if (row.status === "approved") {
+          if (row.status === "approved" || row.status === "submitted") {
             scheduleToast(
               "success",
-              "Count approved",
-              "Approved figures entered analytics totals.",
+              "Results recorded",
+              "Provisional totals are live for the coordinator.",
             );
           } else if (row.status === "returned") {
             scheduleToast(

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { suggestAgentCodePrefix } from "@/lib/agent-code";
 import { agentEmail } from "@/lib/agent-email";
 import {
   SESSION_IN_USE_MESSAGE,
@@ -184,11 +185,21 @@ export default function LoginPage() {
             </span>
             <input
               autoComplete="username"
-              className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-navy focus:ring-2 focus:ring-navy/20"
+              autoCapitalize="characters"
+              spellCheck={false}
+              className="w-full rounded-xl border border-slate-300 px-4 py-3 font-mono tracking-wide outline-none focus:border-navy focus:ring-2 focus:ring-navy/20"
               value={agentCode}
-              onChange={(e) => setAgentCode(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                // Only expand while typing forward so backspace still works.
+                if (next.length >= agentCode.length) {
+                  setAgentCode(suggestAgentCodePrefix(next));
+                } else {
+                  setAgentCode(next.toUpperCase());
+                }
+              }}
               required
-              placeholder="e.g. PA-ASH-1"
+              placeholder="e.g. PA-001"
             />
           </label>
           <label className="block space-y-1.5">

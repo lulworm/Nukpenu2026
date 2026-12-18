@@ -14,11 +14,15 @@ export default async function AgentVotePage() {
     );
   }
   const turnout = await getCentreTurnout(centre.id);
+  const votingOpen =
+    centre.status === "voting" && !centre.voting_ended_at;
+
   return (
     <VotePad
       centreId={centre.id}
       userId={userId}
       delegateCount={centre.delegate_count}
+      votingOpen={votingOpen}
       initial={{
         male: turnout.male_count,
         female: turnout.female_count,
