@@ -37,6 +37,11 @@ export function MobileShell({
             <div className="min-w-0">
               <p className="text-xs uppercase tracking-wide text-white/70">
                 {profile.role.replaceAll("_", " ")} · {profile.agent_code}
+                {profile.role === "backup_agent"
+                  ? " · backup"
+                  : profile.role === "polling_agent"
+                    ? " · main"
+                    : ""}
               </p>
               <h1 className="text-lg font-semibold">{title}</h1>
               <p className="text-sm text-white/80">{profile.full_name}</p>

@@ -1,34 +1,29 @@
 import { AccountsDirectory } from "@/components/admin/accounts-directory";
 import { AgentAssignment } from "@/components/admin/agent-assignment";
 import { createClient } from "@/lib/supabase/server";
-import type { AppRole, Centre, Cluster, Profile } from "@/lib/types";
+import type { AppRole, Centre, Profile } from "@/lib/types";
 
-const AGENT_ROLES: AppRole[] = ["polling_agent"];
+const AGENT_ROLES: AppRole[] = ["polling_agent", "backup_agent"];
 
 export default async function AdminUsersPage() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [
-    { data: profileRows },
-    { data: agentRows },
-    { data: clusterRows },
-    { data: centreRows },
-  ] = await Promise.all([
-    supabase
-      .from("ec_profiles")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("ec_profiles")
-      .select("*")
-      .in("role", AGENT_ROLES)
-      .order("role")
-      .order("full_name"),
-    supabase.from("ec_clusters").select("*").order("number"),
-    supabase.from("ec_centres").select("*").order("name"),
-  ]);
+  const [{ data: profileRows }, { data: agentRows }, { data: centreRows }] =
+    await Promise.all([
+      supabase
+        .from("ec_profiles")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("ec_profiles")
+        .select("*")
+        .in("role", AGENT_ROLES)
+        .order("role")
+        .order("full_name"),
+      supabase.from("ec_centres").select("*").order("name"),
+    ]);
 
   return (
     <div className="space-y-10">
@@ -37,13 +32,15 @@ export default async function AdminUsersPage() {
           Accounts
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Create every login here with a role. Then assign cluster and polling
-          agents to field posts below (or from Coordinator → Agents).
+          Create accounts one-by-one or import the Voting Agents Excel roster.
+          Search and filter the directory, download the current list, then
+          finish any leftover centre assignments below.
         </p>
       </div>
 
       <AccountsDirectory
         initialProfiles={(profileRows ?? []) as Profile[]}
+        centres={(centreRows ?? []) as Centre[]}
         title="All accounts"
         currentUserId={user?.id}
       />
@@ -54,13 +51,12 @@ export default async function AdminUsersPage() {
             Field assignment
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Select existing cluster or polling agents — do not create new logins
-            here.
+            Assign existing polling and backup agents to centres — do not create
+            new logins here.
           </p>
         </div>
         <AgentAssignment
           initialAgents={(agentRows ?? []) as Profile[]}
-          clusters={(clusterRows ?? []) as Cluster[]}
           centres={(centreRows ?? []) as Centre[]}
         />
       </div>

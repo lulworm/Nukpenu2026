@@ -5,12 +5,19 @@ const ROLE_PREFIX: Record<AppRole, string> = {
   coordinator: "COO",
   cluster_agent: "CA",
   polling_agent: "PA",
+  backup_agent: "BA",
   monitor: "MON",
   observer: "OBS",
 };
 
+const ROLE_LABELS: Partial<Record<string, string>> = {
+  backup_agent: "Backup agent",
+  polling_agent: "Polling agent",
+  cluster_agent: "Cluster agent",
+};
+
 export function roleLabel(role: AppRole | string): string {
-  return role.replaceAll("_", " ");
+  return ROLE_LABELS[role] ?? role.replaceAll("_", " ");
 }
 
 export function rolePrefix(role: AppRole): string {

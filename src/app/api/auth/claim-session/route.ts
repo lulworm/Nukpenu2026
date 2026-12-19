@@ -11,6 +11,26 @@ import {
   sessionStaleMs,
 } from "@/lib/session";
 
+async function rejectLogin(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  message: string,
+  reason: "in_use",
+) {
+  // Reject this login only — do not touch the device that already holds the seat.
+  try {
+    const admin = createAdminClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      await admin.auth.admin.signOut(session.access_token, "local");
+    }
+  } catch {
+    // Client will also sign out after seeing 409.
+  }
+  return NextResponse.json({ error: message, reason }, { status: 409 });
+}
+
 export async function POST() {
   const supabase = await createClient();
   const {
@@ -35,6 +55,8 @@ export async function POST() {
   const settings = await getAppSettings();
   const staleMs = sessionStaleMs(settings.heartbeat_minutes);
 
+  // Per-account single device only. Main + backup may both be signed in at a
+  // centre; backup is gated by the main agent's On break flag instead.
   if (
     isSessionInUse(
       profile?.active_session_id,
@@ -43,22 +65,7 @@ export async function POST() {
       existingCookie,
     )
   ) {
-    // Reject this login only — do not touch the device that already holds the seat.
-    try {
-      const admin = createAdminClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        await admin.auth.admin.signOut(session.access_token, "local");
-      }
-    } catch {
-      // Client will also sign out after seeing 409.
-    }
-    return NextResponse.json(
-      { error: SESSION_IN_USE_MESSAGE, reason: "in_use" },
-      { status: 409 },
-    );
+    return rejectLogin(supabase, SESSION_IN_USE_MESSAGE, "in_use");
   }
 
   const sessionId =

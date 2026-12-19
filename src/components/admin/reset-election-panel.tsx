@@ -64,7 +64,7 @@ export function ResetElectionPanel() {
         <h3 className="font-semibold text-ndc-red">Danger zone · Reset election</h3>
         <p className="mt-1 text-sm text-slate-700">
           Clears all votes, provisional results, and day-of centre status so you
-          can test again from a clean slate. Accounts, centres, clusters,
+          can test again from a clean slate. Accounts, centres,
           positions, and candidates are kept.
         </p>
 

@@ -1,13 +1,13 @@
-/* NDC Collation PWA service worker — installability + light offline shell. */
-const CACHE = "ndc-collation-v2";
+/* NDC Collation PWA — must control pages with a fetch handler for installability. */
+const CACHE = "ndc-collation-v3";
 const PRECACHE = [
-  "/login",
-  "/manifest.webmanifest",
+  "/offline.html",
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png",
   "/logo.svg",
   "/favicon.svg",
+  "/manifest.webmanifest",
 ];
 
 self.addEventListener("install", (event) => {
@@ -15,8 +15,8 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE)
       .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting()),
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -39,62 +39,56 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
 
-  const url = new URL(request.url);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
-  // Never cache auth / API / realtime traffic.
+  // Pass through APIs / auth without caching.
   if (
     url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/auth/") ||
-    url.pathname.includes("supabase")
+    url.pathname.startsWith("/auth/")
   ) {
     return;
   }
 
-  // Navigations: network first, fall back to cached login shell.
+  // Always respond for navigations (required for reliable install + offline shell).
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          if (response.ok) {
-            void caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
+        .then((response) => response)
         .catch(async () => {
-          const cached =
-            (await caches.match(request)) || (await caches.match("/login"));
           return (
-            cached ||
-            new Response("Offline — open when you have a connection.", {
-              status: 503,
-              headers: { "Content-Type": "text/plain; charset=utf-8" },
-            })
+            (await caches.match("/offline.html")) ||
+            (await caches.match("/login")) ||
+            new Response("Offline", { status: 503 })
           );
         }),
     );
     return;
   }
 
-  // Static assets: cache falling back to network.
+  // Cache-first for icons / manifest / static chunks.
   if (
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname.match(/\.(png|svg|jpg|jpeg|webp|ico|woff2?)$/i) ||
-    url.pathname === "/manifest.webmanifest"
+    url.pathname === "/manifest.webmanifest" ||
+    url.pathname.match(/\.(png|svg|jpg|jpeg|webp|ico|woff2?)$/i)
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {
-        const fetched = fetch(request)
+        const network = fetch(request)
           .then((response) => {
-            if (response.ok) {
+            if (response && response.ok) {
               const copy = response.clone();
               void caches.open(CACHE).then((cache) => cache.put(request, copy));
             }
             return response;
           })
           .catch(() => cached);
-        return cached || fetched;
+        return cached || network;
       }),
     );
   }

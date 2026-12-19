@@ -6,6 +6,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -287,17 +288,10 @@ export function Dashboard({
       }
 
       setCentres((prev) => {
-        const labelById = new Map(
-          prev.map((centre) => [centre.id, centre.cluster_label]),
-        );
         return ((centreRows ?? []) as Centre[]).map((centre) => {
           const existing = prev.find((row) => row.id === centre.id);
           return {
             ...centre,
-            cluster_label:
-              labelById.get(centre.id) ??
-              existing?.cluster_label ??
-              "Unknown cluster",
             turnout: turnoutMap.get(centre.id) ??
               existing?.turnout ?? {
                 centre_id: centre.id,
@@ -307,7 +301,9 @@ export function Dashboard({
                 voted_count: 0,
                 last_event_at: null,
               },
-            approval: byCentre.has(centre.id) ? ("approved" as const) : ("none" as const),
+            approval: byCentre.has(centre.id)
+              ? ("approved" as const)
+              : ("none" as const),
           };
         });
       });
@@ -483,60 +479,57 @@ export function Dashboard({
 
   const maxVotes = Math.max(1, ...standings.map((s) => s.votes));
 
-  const clusterRows = useMemo(() => {
-    const clusters = new Map<
-      string,
-      {
-        id: string;
-        label: string;
-        total: number;
-        recorded: number;
-        ourVotes: number;
-        leaderVotes: number;
-      }
-    >();
-
-    for (const centre of centres) {
-      const row = clusters.get(centre.cluster_id) ?? {
-        id: centre.cluster_id,
-        label: centre.cluster_label,
-        total: 0,
-        recorded: 0,
-        ourVotes: 0,
-        leaderVotes: 0,
-      };
-      row.total += 1;
-      if (centre.approval === "approved") row.recorded += 1;
-      clusters.set(centre.cluster_id, row);
-    }
-
+  const centreRows = useMemo(() => {
     const oursId = standings.find((s) => s.isOurs)?.id;
     const leaderId = standings[0]?.id;
+    const votesByCentre = new Map<
+      string,
+      { ourVotes: number; leaderVotes: number }
+    >();
 
     for (const result of approvedResults) {
-      const centre = centreById.get(result.centre_id);
-      if (!centre) continue;
-      const row = clusters.get(centre.cluster_id);
-      if (!row) continue;
-      if (oursId) {
-        row.ourVotes += Number(result.payload.votes?.[oursId] ?? 0);
-      }
-      if (leaderId) {
-        row.leaderVotes += Number(result.payload.votes?.[leaderId] ?? 0);
-      }
+      const ourVotes = oursId
+        ? Number(result.payload.votes?.[oursId] ?? 0)
+        : 0;
+      const leaderVotes = leaderId
+        ? Number(result.payload.votes?.[leaderId] ?? 0)
+        : 0;
+      votesByCentre.set(result.centre_id, { ourVotes, leaderVotes });
     }
 
-    return Array.from(clusters.values()).sort((a, b) =>
-      a.label.localeCompare(b.label, undefined, { numeric: true }),
-    );
-  }, [centres, approvedResults, centreById, standings]);
+    return [...centres]
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, {
+          sensitivity: "base",
+          numeric: true,
+        }),
+      )
+      .map((centre) => {
+        const votes = votesByCentre.get(centre.id) ?? {
+          ourVotes: 0,
+          leaderVotes: 0,
+        };
+        return {
+          id: centre.id,
+          name: centre.name,
+          code: centre.code,
+          recorded: centre.approval === "approved",
+          voted: centre.turnout.voted_count,
+          delegates: centre.delegate_count,
+          ourVotes: votes.ourVotes,
+          leaderVotes: votes.leaderVotes,
+        };
+      });
+  }, [centres, approvedResults, standings]);
 
-  const clusterChart = clusterRows.map((row) => ({
-    label: row.label.replace(/^Cluster\s*/i, "C"),
-    recorded: row.recorded,
-    outstanding: Math.max(0, row.total - row.recorded),
-    our: row.ourVotes,
-  }));
+  const statusChart = useMemo(() => {
+    const recorded = centreRows.filter((row) => row.recorded).length;
+    const outstanding = centreRows.length - recorded;
+    return [
+      { label: "Results in", count: recorded, fill: "#006b3f" },
+      { label: "Outstanding", count: outstanding, fill: "#f59e0b" },
+    ];
+  }, [centreRows]);
 
   const selectedOffice = offices.find((o) => o.id === officeId);
 
@@ -827,53 +820,45 @@ export function Dashboard({
           </section>
 
           <section className="grid gap-3 lg:grid-cols-12">
-            <Card className="border-0 shadow-sm lg:col-span-5">
+            <Card className="border-0 shadow-sm lg:col-span-4">
               <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
-                Results by cluster
+                Reporting status
               </h2>
               <p className="text-sm text-slate-600">
-                Centres reported vs still outstanding
+                Polling centres with results vs still outstanding
               </p>
               <div className="mt-3 h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={clusterChart}>
+                  <BarChart data={statusChart}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar
-                      dataKey="recorded"
-                      name="Results in"
-                      stackId="a"
-                      fill="#006b3f"
-                      radius={[0, 0, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="outstanding"
-                      name="Outstanding"
-                      stackId="a"
-                      fill="#f59e0b"
-                      radius={[6, 6, 0, 0]}
-                    />
+                    <Bar dataKey="count" name="Centres" radius={[6, 6, 0, 0]}>
+                      {statusChart.map((row) => (
+                        <Cell key={row.label} fill={row.fill} />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </Card>
 
-            <Card className="overflow-hidden border-0 p-0 shadow-sm lg:col-span-7">
+            <Card className="overflow-hidden border-0 p-0 shadow-sm lg:col-span-8">
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-sm">
                   <thead className="bg-amber-400 text-ndc-black">
                     <tr>
-                      <th className="px-3 py-3 font-semibold">Cluster</th>
-                      <th className="px-3 py-3 font-semibold">Results in</th>
+                      <th className="px-3 py-3 font-semibold">Polling centre</th>
+                      <th className="px-3 py-3 font-semibold">Status</th>
+                      <th className="px-3 py-3 font-semibold">Turnout</th>
                       <th className="px-3 py-3 font-semibold">Our votes</th>
                       <th className="px-3 py-3 font-semibold">Leader</th>
                       <th className="px-3 py-3 font-semibold">Gap</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {clusterRows.map((row) => {
+                    {centreRows.map((row) => {
                       const gap = row.ourVotes - row.leaderVotes;
                       return (
                         <tr
@@ -881,10 +866,20 @@ export function Dashboard({
                           className="border-b border-slate-100 odd:bg-white even:bg-ndc-mist/40"
                         >
                           <td className="px-3 py-2.5 font-medium">
-                            {row.label}
+                            {row.name}
+                            <span className="mt-0.5 block font-mono text-xs text-slate-500">
+                              {row.code}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {row.recorded ? (
+                              <Badge tone="green">Results in</Badge>
+                            ) : (
+                              <Badge tone="amber">Outstanding</Badge>
+                            )}
                           </td>
                           <td className="px-3 py-2.5 font-mono tabular-nums">
-                            {row.recorded}/{row.total}
+                            {row.voted}/{row.delegates}
                           </td>
                           <td className="px-3 py-2.5 font-mono font-semibold text-ndc-green tabular-nums">
                             {row.ourVotes.toLocaleString()}

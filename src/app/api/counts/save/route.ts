@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { assertPollingAgentCanOperate } from "@/lib/agent-operate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,7 +34,12 @@ export async function POST(request: Request) {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || !["polling_agent", "admin", "coordinator"].includes(profile.role)) {
+  if (
+    !profile ||
+    !["polling_agent", "backup_agent", "admin", "coordinator"].includes(
+      profile.role,
+    )
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -62,10 +68,16 @@ export async function POST(request: Request) {
     submissionId: existingId,
   } = parsed.data;
 
-  if (profile.role === "polling_agent" && profile.centre_id !== centreId) {
+  const operate = await assertPollingAgentCanOperate({
+    userId: user.id,
+    role: profile.role,
+    centreId,
+    profileCentreId: profile.centre_id,
+  });
+  if (!operate.ok) {
     return NextResponse.json(
-      { error: "You are not assigned to this centre" },
-      { status: 403 },
+      { error: operate.error },
+      { status: operate.status },
     );
   }
 

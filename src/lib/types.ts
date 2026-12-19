@@ -3,6 +3,7 @@ export type AppRole =
   | "coordinator"
   | "cluster_agent"
   | "polling_agent"
+  | "backup_agent"
   | "monitor"
   | "observer";
 
@@ -62,6 +63,8 @@ export type Election = {
   created_at: string;
 };
 
+export type CentreDuty = "main" | "backup";
+
 export type Profile = {
   id: string;
   agent_code: string;
@@ -69,6 +72,9 @@ export type Profile = {
   role: AppRole;
   cluster_id: string | null;
   centre_id: string | null;
+  /** Main or backup seat at the assigned centre. Null treated as main. */
+  centre_duty?: CentreDuty | null;
+  phone?: string | null;
   must_change_password: boolean;
   is_active: boolean;
   last_heartbeat_at: string | null;
@@ -103,6 +109,8 @@ export type Centre = {
   status: CentreStatus;
   voting_started_at: string | null;
   voting_ended_at: string | null;
+  /** When true, the backup agent may operate the centre. */
+  main_on_break?: boolean;
 };
 
 export type CentreTurnout = {
@@ -187,6 +195,7 @@ export const ROLE_HOME: Record<AppRole, string> = {
   // Legacy role — workspace removed; accounts keep personal settings only.
   cluster_agent: "/account",
   polling_agent: "/agent",
+  backup_agent: "/agent",
   monitor: "/monitor",
   observer: "/monitor",
 };

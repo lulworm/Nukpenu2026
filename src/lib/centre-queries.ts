@@ -88,19 +88,3 @@ export async function getCentreIncidents(centreId: string) {
     .order("created_at", { ascending: false });
   return (data ?? []) as Incident[];
 }
-
-export async function getClusterCentres(clusterId: string) {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("ec_centres")
-    .select("*")
-    .eq("cluster_id", clusterId)
-    .order("name", { ascending: true });
-  // Client-side locale sort so A–Z is stable across DB collations.
-  return ((data ?? []) as Centre[]).slice().sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, {
-      sensitivity: "base",
-      numeric: true,
-    }),
-  );
-}

@@ -11,7 +11,7 @@ const bodySchema = z.object({
 
 /**
  * Admin-only: wipe day-of operational data so testing can start over.
- * Keeps accounts, centres, clusters, positions, candidates, and settings.
+ * Keeps accounts, centres, positions, candidates, and settings.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();

@@ -23,15 +23,21 @@ export function InstallPrompt({
     null,
   );
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [standalone, setStandalone] = useState(true);
   const [dismissed, setDismissed] = useState(true);
   const [ready, setReady] = useState(false);
+  const [swReady, setSwReady] = useState(false);
+  const [secure, setSecure] = useState(true);
 
   useEffect(() => {
+    const ua = navigator.userAgent;
     const ios =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      /iPad|iPhone|iPod/.test(ua) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const android = /Android/i.test(ua);
     setIsIOS(ios);
+    setIsAndroid(android);
 
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -41,6 +47,11 @@ export function InstallPrompt({
           (navigator as Navigator & { standalone?: boolean }).standalone,
         ));
     setStandalone(isStandalone);
+    setSecure(
+      window.isSecureContext ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1",
+    );
 
     try {
       setDismissed(sessionStorage.getItem(DISMISS_KEY) === "1");
@@ -53,6 +64,13 @@ export function InstallPrompt({
       setDeferred(e as BeforeInstallPromptEvent);
     }
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
+
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.ready
+        .then(() => setSwReady(true))
+        .catch(() => setSwReady(false));
+    }
+
     setReady(true);
     return () =>
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
@@ -88,15 +106,35 @@ export function InstallPrompt({
       />
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ndc-black">Install NDC Collation</p>
-        {isIOS ? (
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            Tap Share, then{" "}
-            <span className="font-medium">Add to Home Screen</span> so this app
-            opens full-screen with its icon.
+        {!secure ? (
+          <p className="mt-1 text-xs leading-relaxed text-amber-800">
+            Open this site over <span className="font-medium">HTTPS</span> (or
+            use a secure tunnel). Browsers block app install on plain HTTP.
           </p>
+        ) : isIOS ? (
+          <ol className="mt-1 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+            <li>
+              Tap the <span className="font-medium">Share</span> button in
+              Safari
+            </li>
+            <li>
+              Choose <span className="font-medium">Add to Home Screen</span>
+            </li>
+            <li>
+              Tap <span className="font-medium">Add</span>
+            </li>
+          </ol>
         ) : deferred ? (
           <p className="mt-1 text-xs text-slate-600">
             Install on this phone for one-tap access on polling day.
+          </p>
+        ) : isAndroid ? (
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            In Chrome tap <span className="font-medium">⋮</span> →{" "}
+            <span className="font-medium">Install app</span>
+            {swReady ? "" : " (wait a moment while the app finishes preparing)"}
+            . If you still see “can’t install”, close Chrome tabs for this site,
+            reopen the HTTPS link, and try again.
           </p>
         ) : (
           <p className="mt-1 text-xs text-slate-600">

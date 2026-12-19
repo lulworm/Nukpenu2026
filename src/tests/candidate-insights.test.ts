@@ -50,7 +50,6 @@ describe("buildLocalInsights", () => {
         status: "approved",
         voting_started_at: null,
         voting_ended_at: null,
-        cluster_label: "Cluster 1",
         turnout: {
           centre_id: "x",
           male_count: 50,

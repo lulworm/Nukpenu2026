@@ -2,41 +2,35 @@
 
 import { useMemo, useState } from "react";
 import { roleLabel } from "@/lib/agent-code";
+import { centreDutyLabel } from "@/lib/centre-duty";
+import { dutyFromRole, isFieldAgentRole } from "@/lib/field-agent";
 import { notify } from "@/components/providers/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { sortCentresByName } from "@/lib/utils";
-import type { AppRole, Centre, Cluster, Profile } from "@/lib/types";
+import type { AppRole, Centre, CentreDuty, Profile } from "@/lib/types";
 
-type AgentRow = Profile & {
-  clusterLabel?: string | null;
-  centreLabel?: string | null;
-};
-
-function assignmentLabel(
-  profile: Profile,
-  centres: Centre[],
-): string {
-  if (profile.role === "polling_agent" && profile.centre_id) {
+function assignmentLabel(profile: Profile, centres: Centre[]): string {
+  if (isFieldAgentRole(profile.role) && profile.centre_id) {
     const centre = centres.find((c) => c.id === profile.centre_id);
-    return centre ? `${centre.code} · ${centre.name}` : "Assigned centre";
+    const seat = centreDutyLabel(profile);
+    return centre
+      ? `${centre.code} · ${centre.name} · ${seat}`
+      : `Assigned centre · ${seat}`;
   }
   return "Unassigned";
 }
 
 export function AgentAssignment({
   initialAgents,
-  clusters,
   centres,
 }: {
   initialAgents: Profile[];
-  clusters: Cluster[];
   centres: Centre[];
 }) {
-  const [agents, setAgents] = useState<AgentRow[]>(initialAgents);
+  const [agents, setAgents] = useState(initialAgents);
   const [userId, setUserId] = useState("");
-  const [clusterId, setClusterId] = useState("");
   const [centreId, setCentreId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,25 +40,27 @@ export function AgentAssignment({
     [agents, userId],
   );
 
-  const filteredCentres = sortCentresByName(
-    clusterId ? centres.filter((c) => c.cluster_id === clusterId) : centres,
-  );
+  const sortedCentres = useMemo(() => sortCentresByName(centres), [centres]);
 
   const unassignedCount = agents.filter(
-    (a) => a.role === "polling_agent" && !a.centre_id,
+    (a) => isFieldAgentRole(a.role) && !a.centre_id,
   ).length;
+
+  const agentsAtSelectedCentre = useMemo(() => {
+    if (!centreId) return [];
+    return agents.filter(
+      (a) =>
+        isFieldAgentRole(a.role) &&
+        a.centre_id === centreId &&
+        a.id !== userId,
+    );
+  }, [agents, centreId, userId]);
 
   function onUserChange(nextId: string) {
     setUserId(nextId);
     setError(null);
     const agent = agents.find((a) => a.id === nextId);
-    if (!agent) {
-      setClusterId("");
-      setCentreId("");
-      return;
-    }
-    setClusterId(agent.cluster_id ?? "");
-    setCentreId(agent.centre_id ?? "");
+    setCentreId(agent?.centre_id ?? "");
   }
 
   async function onAssign() {
@@ -80,14 +76,13 @@ export function AgentAssignment({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: selected.id,
-          clusterId: clusterId || null,
           centreId: centreId || null,
         }),
       });
       const data = (await res.json()) as {
         error?: string;
-        clusterId?: string | null;
         centreId?: string | null;
+        centreDuty?: CentreDuty;
       };
       if (!res.ok) {
         setError(data.error ?? "Assignment failed");
@@ -99,8 +94,8 @@ export function AgentAssignment({
           a.id === selected.id
             ? {
                 ...a,
-                cluster_id: data.clusterId ?? null,
                 centre_id: data.centreId ?? null,
+                centre_duty: data.centreDuty ?? dutyFromRole(selected.role),
               }
             : a,
         ),
@@ -122,11 +117,12 @@ export function AgentAssignment({
     <div className="space-y-6">
       <Card className="border-0 shadow-[0_12px_32px_-20px_rgba(11,18,32,0.45)]">
         <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold">
-          Assign polling agents
+          Assign field agents
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Pick an existing polling agent created in Admin → Accounts. Agents
-          report results directly to the coordinator.
+          Assign a polling agent (main) and a backup agent to each centre. Seat
+          comes from the account role — backup agents stay view-only until the
+          main agent checks On break.
           {unassignedCount > 0
             ? ` ${unassignedCount} still need a centre.`
             : " All listed agents have centres."}
@@ -145,37 +141,18 @@ export function AgentAssignment({
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.agent_code} · {a.full_name} · {roleLabel(a.role)}
-                  {a.role === "polling_agent" && !a.centre_id
-                    ? " (unassigned)"
-                    : ""}
+                  {!a.centre_id ? " (unassigned)" : ""}
                 </option>
               ))}
             </select>
           </label>
 
-          {selected?.role === "polling_agent" ? (
+          {selected && isFieldAgentRole(selected.role) ? (
             <>
-              <label htmlFor="assign-cluster" className="space-y-1 text-sm">
-                <span className="block font-medium">Cluster (filter)</span>
-                <select
-                  id="assign-cluster"
-                  className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
-                  value={clusterId}
-                  onChange={(e) => {
-                    setClusterId(e.target.value);
-                    setCentreId("");
-                  }}
-                >
-                  <option value="">All clusters</option>
-                  {clusters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Cluster {c.number} · {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label htmlFor="assign-centre" className="space-y-1 text-sm">
+              <label
+                htmlFor="assign-centre"
+                className="space-y-1 text-sm md:col-span-2"
+              >
                 <span className="block font-medium">Polling centre (required)</span>
                 <select
                   id="assign-centre"
@@ -184,13 +161,32 @@ export function AgentAssignment({
                   onChange={(e) => setCentreId(e.target.value)}
                 >
                   <option value="">Select centre</option>
-                  {filteredCentres.map((c) => (
+                  {sortedCentres.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} · {c.code}
                     </option>
                   ))}
                 </select>
               </label>
+
+              <p className="text-sm text-slate-600 md:col-span-2">
+                Seat for this account:{" "}
+                <span className="font-semibold">
+                  {centreDutyLabel(selected)}
+                </span>{" "}
+                ({roleLabel(selected.role)})
+                {centreId && agentsAtSelectedCentre.length > 0 ? (
+                  <>
+                    . Already here:{" "}
+                    {agentsAtSelectedCentre
+                      .map(
+                        (a) =>
+                          `${a.agent_code} (${centreDutyLabel(a)})`,
+                      )
+                      .join(", ")}
+                  </>
+                ) : null}
+              </p>
             </>
           ) : null}
 
@@ -221,8 +217,8 @@ export function AgentAssignment({
         </h2>
         {agents.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">
-            No polling agents yet. Create them under Admin → Accounts, then
-            assign centres here.
+            No field agents yet. Create polling agents and backup agents under
+            Admin → Accounts, then assign centres here.
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
@@ -232,14 +228,14 @@ export function AgentAssignment({
                   <th className="px-2 py-2">Role</th>
                   <th className="px-2 py-2">Agent code</th>
                   <th className="px-2 py-2">Name</th>
-                  <th className="px-2 py-2">Assignment</th>
+                  <th className="px-2 py-2">Polling centre</th>
                 </tr>
               </thead>
               <tbody>
                 {agents.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
                     <td className="px-2 py-2 capitalize">
-                      <Badge tone="green">{a.role.replaceAll("_", " ")}</Badge>
+                      <Badge tone="green">{roleLabel(a.role)}</Badge>
                     </td>
                     <td className="px-2 py-2 font-mono font-medium tracking-wide">
                       {a.agent_code}

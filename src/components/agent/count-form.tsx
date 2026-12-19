@@ -11,6 +11,7 @@ import {
   isOverVoting,
   reconcileCentre,
   reconcileOffice,
+  suggestedUnusedBallots,
 } from "@/lib/reconciliation";
 import type { Candidate, Office, Submission } from "@/lib/types";
 
@@ -18,6 +19,10 @@ function parseNonNegInt(raw: string): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.floor(n);
+}
+
+function hasSavedUnused(payload: { unused_ballots?: number }): boolean {
+  return typeof payload.unused_ballots === "number";
 }
 
 export function CountForm({
@@ -47,7 +52,13 @@ export function CountForm({
     votes?: Record<string, number>;
   };
 
-  const [unused, setUnused] = useState(payload.unused_ballots ?? 0);
+  const savedUnused = hasSavedUnused(payload);
+  const [unused, setUnused] = useState(() =>
+    savedUnused
+      ? payload.unused_ballots!
+      : suggestedUnusedBallots(ballotsReceived, initialVotedCount),
+  );
+  const [unusedTouched, setUnusedTouched] = useState(savedUnused);
   const [votes, setVotes] = useState<Record<string, number>>(
     payload.votes ?? {},
   );
@@ -67,6 +78,12 @@ export function CountForm({
   useEffect(() => {
     setVotedCount(initialVotedCount);
   }, [initialVotedCount]);
+
+  // Keep suggested unused in sync with turnout until the agent edits it.
+  useEffect(() => {
+    if (unusedTouched) return;
+    setUnused(suggestedUnusedBallots(ballotsReceived, votedCount));
+  }, [ballotsReceived, votedCount, unusedTouched]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -354,9 +371,29 @@ export function CountForm({
             min={0}
             className="w-full rounded-xl border border-slate-300 px-4 py-3"
             value={unused}
-            onChange={(e) => setUnused(parseNonNegInt(e.target.value))}
+            onChange={(e) => {
+              setUnusedTouched(true);
+              setUnused(parseNonNegInt(e.target.value));
+            }}
           />
+          <span className="block text-xs text-slate-500">
+            Prefills as ballots received − day turnout ({ballotsReceived} −{" "}
+            {votedCount}). Edit if your unused stack differs. In box:{" "}
+            {ballotsInBox}.
+          </span>
         </label>
+        {unusedTouched ? (
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-navy underline"
+            onClick={() => {
+              setUnusedTouched(false);
+              setUnused(suggestedUnusedBallots(ballotsReceived, votedCount));
+            }}
+          >
+            Reset to suggested
+          </button>
+        ) : null}
       </Card>
 
       {offices.map((office) => {

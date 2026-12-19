@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { assertPollingAgentCanOperate } from "@/lib/agent-operate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,13 +27,13 @@ export async function POST(request: Request) {
 
   const { data: profile } = await supabase
     .from("ec_profiles")
-    .select("role, centre_id, cluster_id")
+    .select("role, centre_id")
     .eq("id", user.id)
     .maybeSingle();
 
   if (
     !profile ||
-    !["polling_agent", "cluster_agent", "admin", "coordinator"].includes(
+    !["polling_agent", "backup_agent", "admin", "coordinator"].includes(
       profile.role,
     )
   ) {
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
 
   const { data: centre } = await admin
     .from("ec_centres")
-    .select("id, cluster_id, booklets_100, booklets_50, booklets_25")
+    .select("id, booklets_100, booklets_50, booklets_25")
     .eq("id", centreId)
     .maybeSingle();
 
@@ -67,17 +68,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Centre not found" }, { status: 404 });
   }
 
-  const allowed =
-    profile.role === "admin" ||
-    profile.role === "coordinator" ||
-    (profile.role === "polling_agent" && profile.centre_id === centreId) ||
-    (profile.role === "cluster_agent" &&
-      profile.cluster_id === centre.cluster_id);
-
-  if (!allowed) {
+  const operate = await assertPollingAgentCanOperate({
+    userId: user.id,
+    role: profile.role,
+    centreId,
+    profileCentreId: profile.centre_id,
+  });
+  if (!operate.ok) {
     return NextResponse.json(
-      { error: "You are not assigned to this centre" },
-      { status: 403 },
+      { error: operate.error },
+      { status: operate.status },
     );
   }
 

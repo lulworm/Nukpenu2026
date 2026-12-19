@@ -26,6 +26,15 @@ describe("generateAgentCode", () => {
     ).toBe("PA-003");
   });
 
+  it("sequences backup agents with BA prefix", () => {
+    expect(
+      generateAgentCode({
+        role: "backup_agent",
+        existingCodes: ["BA-001", "PA-009"],
+      }),
+    ).toBe("BA-002");
+  });
+
   it("sequences cluster agents independently", () => {
     expect(
       generateAgentCode({

@@ -12,9 +12,17 @@ export async function middleware(request: NextRequest) {
   const { supabase, user, supabaseResponse } = await updateSession(request);
   const path = request.nextUrl.pathname;
 
+  // PWA assets must stay public — auth redirects break Android/iOS installability.
   if (
     path.startsWith("/_next") ||
     path.startsWith("/favicon") ||
+    path === "/sw.js" ||
+    path === "/manifest.webmanifest" ||
+    path === "/manifest.json" ||
+    path === "/offline.html" ||
+    path.startsWith("/icon-") ||
+    path === "/apple-touch-icon.png" ||
+    path === "/logo.svg" ||
     path.startsWith("/api/health") ||
     path.startsWith("/api/setup") ||
     path.startsWith("/api/auth/claim-session") ||
@@ -97,6 +105,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|sw\\.js|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

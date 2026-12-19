@@ -52,6 +52,16 @@ export function isOverVoting(votedCount: number, delegateCount: number): boolean
   return votedCount > delegateCount;
 }
 
+/** Default unused stack: ballots received minus day turnout taps. */
+export function suggestedUnusedBallots(
+  ballotsReceived: number,
+  votedCount: number,
+): number {
+  const received = Math.max(0, Math.floor(ballotsReceived));
+  const voted = Math.max(0, Math.floor(votedCount));
+  return Math.max(0, received - voted);
+}
+
 export function hasMaterialsShortfall(
   ballotsToCentre: number,
   delegateCount: number,

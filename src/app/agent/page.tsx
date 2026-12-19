@@ -14,7 +14,11 @@ import {
 } from "@/lib/reconciliation";
 
 export default async function AgentCentrePage() {
-  const { profile } = await requireProfile(["polling_agent", "admin"]);
+  const { profile } = await requireProfile([
+    "polling_agent",
+    "backup_agent",
+    "admin",
+  ]);
   const centre = await getAgentCentre(profile);
 
   if (!centre) {

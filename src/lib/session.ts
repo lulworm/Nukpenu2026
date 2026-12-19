@@ -31,3 +31,31 @@ export function isSessionInUse(
   if (!Number.isFinite(age) || age < 0) return false;
   return age < staleMs;
 }
+
+export type CentreOccupant = {
+  id: string;
+  agent_code: string;
+  active_session_id: string | null;
+  last_heartbeat_at: string | null;
+};
+
+/** True when another agent at the same centre still holds a live session. */
+export function findLiveCentreOccupant(
+  agents: CentreOccupant[],
+  excludeUserId: string,
+  staleMs: number,
+): CentreOccupant | null {
+  for (const agent of agents) {
+    if (agent.id === excludeUserId) continue;
+    if (
+      isSessionInUse(
+        agent.active_session_id,
+        agent.last_heartbeat_at,
+        staleMs,
+      )
+    ) {
+      return agent;
+    }
+  }
+  return null;
+}

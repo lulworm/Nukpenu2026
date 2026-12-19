@@ -1,5 +1,6 @@
 import { PersonalSettings } from "@/components/account/personal-settings";
 import { requireProfile } from "@/lib/auth";
+import { centreDutyLabel } from "@/lib/centre-duty";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AccountPage() {
@@ -14,16 +15,7 @@ export default async function AccountPage() {
       .eq("id", profile.centre_id)
       .maybeSingle();
     if (centre) {
-      assignmentLabel = `${centre.name} · ${centre.code}`;
-    }
-  } else if (profile.cluster_id) {
-    const { data: cluster } = await supabase
-      .from("ec_clusters")
-      .select("number, label")
-      .eq("id", profile.cluster_id)
-      .maybeSingle();
-    if (cluster) {
-      assignmentLabel = `Cluster ${cluster.number} · ${cluster.label}`;
+      assignmentLabel = `${centre.name} · ${centre.code} · ${centreDutyLabel(profile.centre_duty)}`;
     }
   }
 

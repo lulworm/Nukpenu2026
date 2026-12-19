@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateAgentCode } from "@/lib/agent-code";
 import { agentEmail } from "@/lib/agent-email";
+import { dutyFromRole, isFieldAgentRole } from "@/lib/field-agent";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/types";
@@ -12,11 +13,11 @@ const bodySchema = z.object({
     "admin",
     "coordinator",
     "polling_agent",
+    "backup_agent",
     "monitor",
     "observer",
   ]),
   password: z.string().min(8).max(128),
-  clusterId: z.string().uuid().nullable().optional(),
   centreId: z.string().uuid().nullable().optional(),
 });
 
@@ -64,17 +65,7 @@ export async function POST(request: Request) {
   const body = parsed.data;
   const admin = createAdminClient();
 
-  if (body.clusterId) {
-    const { data: cluster } = await admin
-      .from("ec_clusters")
-      .select("id")
-      .eq("id", body.clusterId)
-      .maybeSingle();
-    if (!cluster) {
-      return NextResponse.json({ error: "Cluster not found" }, { status: 400 });
-    }
-  }
-
+  let centreClusterId: string | null = null;
   if (body.centreId) {
     const { data: centre } = await admin
       .from("ec_centres")
@@ -84,12 +75,7 @@ export async function POST(request: Request) {
     if (!centre) {
       return NextResponse.json({ error: "Centre not found" }, { status: 400 });
     }
-    if (body.clusterId && centre.cluster_id !== body.clusterId) {
-      return NextResponse.json(
-        { error: "The centre does not belong to the selected cluster" },
-        { status: 400 },
-      );
-    }
+    centreClusterId = centre.cluster_id;
   }
 
   const { data: codeRows, error: codesError } = await admin
@@ -128,8 +114,11 @@ export async function POST(request: Request) {
     agent_code: agentCode,
     full_name: body.fullName.trim(),
     role: body.role,
-    cluster_id: body.clusterId ?? null,
+    cluster_id: centreClusterId,
     centre_id: body.centreId ?? null,
+    centre_duty: isFieldAgentRole(body.role)
+      ? dutyFromRole(body.role)
+      : null,
     must_change_password: true,
   });
 
@@ -146,7 +135,6 @@ export async function POST(request: Request) {
     new_value: {
       agent_code: agentCode,
       role: body.role,
-      cluster_id: body.clusterId,
       centre_id: body.centreId,
     },
   });
@@ -164,7 +152,7 @@ export async function POST(request: Request) {
       agentCode,
       fullName: body.fullName.trim(),
       role: body.role,
-      clusterId: body.clusterId ?? null,
+      clusterId: null,
       centreId: body.centreId ?? null,
       isActive: true,
       mustChangePassword: true,

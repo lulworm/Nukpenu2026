@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { dutyFromRole, isFieldAgentRole } from "@/lib/field-agent";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const bodySchema = z.object({
   userId: z.string().uuid(),
-  clusterId: z.string().uuid().nullable(),
   centreId: z.string().uuid().nullable(),
 });
 
@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
   const admin = createAdminClient();
   const { data: target, error: targetError } = await admin
     .from("ec_profiles")
-    .select("id, role, full_name, agent_code")
+    .select("id, role, full_name, agent_code, centre_id")
     .eq("id", body.userId)
     .maybeSingle();
 
@@ -55,9 +55,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  if (target.role !== "polling_agent") {
+  if (!isFieldAgentRole(target.role)) {
     return NextResponse.json(
-      { error: "Only polling agents can be assigned to centres" },
+      { error: "Only polling or backup agents can be assigned to centres" },
       { status: 400 },
     );
   }
@@ -71,7 +71,7 @@ export async function PATCH(request: Request) {
 
   const { data: centre } = await admin
     .from("ec_centres")
-    .select("id, cluster_id")
+    .select("id, cluster_id, name, code")
     .eq("id", body.centreId)
     .maybeSingle();
 
@@ -79,14 +79,71 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Centre not found" }, { status: 400 });
   }
 
-  const clusterId = centre.cluster_id;
-  const centreId = centre.id;
+  const duty = dutyFromRole(target.role);
+
+  const { data: peers, error: peersError } = await admin
+    .from("ec_profiles")
+    .select("id, role, centre_duty, agent_code")
+    .in("role", ["polling_agent", "backup_agent"])
+    .eq("centre_id", body.centreId)
+    .eq("is_active", true);
+
+  if (peersError) {
+    return NextResponse.json({ error: peersError.message }, { status: 400 });
+  }
+
+  const others = (peers ?? []).filter((p) => p.id !== target.id);
+  if (others.length >= 2) {
+    return NextResponse.json(
+      {
+        error:
+          "This centre already has two agents. Reassign or remove one first.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const otherMain = others.find(
+    (p) =>
+      p.role === "polling_agent" ||
+      (p.role !== "backup_agent" && p.centre_duty !== "backup"),
+  );
+  const otherBackup = others.find(
+    (p) => p.role === "backup_agent" || p.centre_duty === "backup",
+  );
+
+  if (duty === "main" && otherMain) {
+    return NextResponse.json(
+      {
+        error: `Centre already has a main polling agent (${otherMain.agent_code}).`,
+      },
+      { status: 400 },
+    );
+  }
+  if (duty === "backup" && otherBackup) {
+    return NextResponse.json(
+      {
+        error: `Centre already has a backup agent (${otherBackup.agent_code}).`,
+      },
+      { status: 400 },
+    );
+  }
+  if (duty === "backup" && !otherMain) {
+    return NextResponse.json(
+      {
+        error:
+          "Assign a main polling agent to this centre first, then add the backup agent.",
+      },
+      { status: 400 },
+    );
+  }
 
   const { error: updError } = await admin
     .from("ec_profiles")
     .update({
-      cluster_id: clusterId,
-      centre_id: centreId,
+      cluster_id: centre.cluster_id,
+      centre_id: centre.id,
+      centre_duty: duty,
     })
     .eq("id", target.id);
 
@@ -101,14 +158,17 @@ export async function PATCH(request: Request) {
     entity_id: target.id,
     new_value: {
       agent_code: target.agent_code,
-      cluster_id: clusterId,
-      centre_id: centreId,
+      role: target.role,
+      centre_id: centre.id,
+      centre_name: centre.name,
+      centre_code: centre.code,
+      centre_duty: duty,
     },
   });
 
   return NextResponse.json({
     ok: true,
-    clusterId,
-    centreId,
+    centreId: centre.id,
+    centreDuty: duty,
   });
 }

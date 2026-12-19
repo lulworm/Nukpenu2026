@@ -17,7 +17,7 @@ export function AccountChrome({
 }) {
   useHeartbeat(profile.id);
 
-  if (profile.role === "polling_agent") {
+  if (profile.role === "polling_agent" || profile.role === "backup_agent") {
     return (
       <MobileShell
         title="My account"

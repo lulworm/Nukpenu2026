@@ -5,11 +5,18 @@ import {
   isOverVoting,
   reconcileCentre,
   reconcileOffice,
+  suggestedUnusedBallots,
   turnoutFromEvents,
 } from "@/lib/reconciliation";
 import { CENTRES, NATIONAL_TOTALS, spareBallotTarget } from "@/lib/seed-data";
 
 describe("reconciliation", () => {
+  it("suggests unused as received minus day turnout", () => {
+    expect(suggestedUnusedBallots(375, 325)).toBe(50);
+    expect(suggestedUnusedBallots(100, 120)).toBe(0);
+    expect(suggestedUnusedBallots(50, 0)).toBe(50);
+  });
+
   it("balances ballots received = unused + in box", () => {
     expect(
       reconcileCentre({

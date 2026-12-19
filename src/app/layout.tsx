@@ -37,9 +37,15 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "NDC Collation",
+    startupImage: [
+      {
+        url: "/apple-touch-icon.png",
+      },
+    ],
   },
   other: {
     "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-capable": "yes",
   },
   formatDetection: {
     telephone: false,

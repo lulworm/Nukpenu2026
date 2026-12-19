@@ -5,7 +5,6 @@ import type {
 } from "@/lib/types";
 
 export type MonitorCentre = Centre & {
-  cluster_label: string;
   turnout: CentreTurnout;
   approval: "approved" | "pending" | "none";
 };

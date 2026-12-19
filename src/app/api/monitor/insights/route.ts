@@ -6,7 +6,6 @@ import type {
   Candidate,
   Centre,
   CentreTurnout,
-  Cluster,
   FinalCountPayload,
   Incident,
   Office,
@@ -32,7 +31,6 @@ export async function GET() {
 
   const [
     { data: centreRows },
-    { data: clusterRows },
     { data: turnoutRows },
     { data: submissionRows },
     { data: officeRows },
@@ -41,7 +39,6 @@ export async function GET() {
     { data: agentRows },
   ] = await Promise.all([
     supabase.from("ec_centres").select("*").order("name"),
-    supabase.from("ec_clusters").select("*").order("number"),
     supabase.from("ec_centre_turnout").select("*"),
     supabase
       .from("ec_submissions")
@@ -58,12 +55,11 @@ export async function GET() {
     supabase
       .from("ec_profiles")
       .select("id, centre_id, full_name, agent_code, last_heartbeat_at")
-      .eq("role", "polling_agent")
+      .in("role", ["polling_agent", "backup_agent"])
       .eq("is_active", true),
   ]);
 
   const centres = (centreRows ?? []) as Centre[];
-  const clusters = (clusterRows ?? []) as Cluster[];
   const turnouts = (turnoutRows ?? []) as CentreTurnout[];
   const submissions = (submissionRows ?? []) as Submission[];
   const offices = (officeRows ?? []) as Office[];
@@ -73,12 +69,6 @@ export async function GET() {
     "category" | "severity" | "status" | "description"
   >[];
 
-  const clusterMap = new Map(
-    clusters.map((cluster) => [
-      cluster.id,
-      `Cluster ${cluster.number} · ${cluster.label}`,
-    ]),
-  );
   const turnoutMap = new Map(turnouts.map((t) => [t.centre_id, t]));
   const approvedByCentre = new Map<string, Submission>();
   for (const submission of submissions) {
@@ -92,7 +82,6 @@ export async function GET() {
 
   const monitorCentres: MonitorCentre[] = centres.map((centre) => ({
     ...centre,
-    cluster_label: clusterMap.get(centre.cluster_id) ?? "Unknown cluster",
     turnout: turnoutMap.get(centre.id) ?? {
       centre_id: centre.id,
       male_count: 0,

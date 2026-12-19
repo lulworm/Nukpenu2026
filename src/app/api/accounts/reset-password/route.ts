@@ -1,10 +1,11 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { DEFAULT_TEMP_PASSWORD } from "@/lib/default-password";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export const DEFAULT_TEMP_PASSWORD = "Pass1234";
+export { DEFAULT_TEMP_PASSWORD };
 
 const bodySchema = z.object({
   userId: z.string().uuid(),

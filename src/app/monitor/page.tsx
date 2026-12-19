@@ -10,7 +10,6 @@ import type {
   Candidate,
   Centre,
   CentreTurnout,
-  Cluster,
   FinalCountPayload,
   Office,
   Profile,
@@ -23,7 +22,6 @@ export default async function MonitorPage() {
   const staleAfterMs = settings.heartbeat_minutes * 60 * 1000;
   const [
     { data: centreRows },
-    { data: clusterRows },
     { data: turnoutRows },
     { data: submissionRows },
     { data: officeRows },
@@ -31,7 +29,6 @@ export default async function MonitorPage() {
     { data: agentRows },
   ] = await Promise.all([
     supabase.from("ec_centres").select("*").order("name"),
-    supabase.from("ec_clusters").select("*").order("number"),
     supabase.from("ec_centre_turnout").select("*"),
     supabase
       .from("ec_submissions")
@@ -44,26 +41,18 @@ export default async function MonitorPage() {
     supabase
       .from("ec_profiles")
       .select("*")
-      .eq("role", "polling_agent")
+      .in("role", ["polling_agent", "backup_agent"])
       .eq("is_active", true),
   ]);
 
   const centres = (centreRows ?? []) as Centre[];
-  const clusters = (clusterRows ?? []) as Cluster[];
   const turnouts = (turnoutRows ?? []) as CentreTurnout[];
   const submissions = (submissionRows ?? []) as Submission[];
   const agents = (agentRows ?? []) as Profile[];
-  const clusterMap = new Map(
-    clusters.map((cluster) => [
-      cluster.id,
-      `Cluster ${cluster.number} · ${cluster.label}`,
-    ]),
-  );
   const turnoutMap = new Map(
     turnouts.map((turnout) => [turnout.centre_id, turnout]),
   );
 
-  // Submitted and approved both count as recorded results (no cluster gate).
   const approvedByCentre = new Map<string, Submission>();
   for (const submission of submissions) {
     if (
@@ -76,7 +65,6 @@ export default async function MonitorPage() {
 
   const monitorCentres: MonitorCentre[] = centres.map((centre) => ({
     ...centre,
-    cluster_label: clusterMap.get(centre.cluster_id) ?? "Unknown cluster",
     turnout: turnoutMap.get(centre.id) ?? {
       centre_id: centre.id,
       male_count: 0,

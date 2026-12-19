@@ -13,6 +13,7 @@ const ALL_ROLES: AppRole[] = [
   "admin",
   "coordinator",
   "polling_agent",
+  "backup_agent",
   "monitor",
   "observer",
 ];

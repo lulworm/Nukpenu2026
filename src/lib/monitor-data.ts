@@ -3,7 +3,6 @@ import type {
   Candidate,
   Centre,
   CentreTurnout,
-  Cluster,
   Incident,
   Office,
   Profile,
@@ -25,7 +24,6 @@ export async function loadMonitorData() {
   const supabase = await createClient();
   const [
     { data: centres },
-    { data: clusters },
     { data: turnouts },
     { data: submissions },
     { data: incidents },
@@ -34,7 +32,6 @@ export async function loadMonitorData() {
     { data: profiles },
   ] = await Promise.all([
     supabase.from("ec_centres").select("*").order("name"),
-    supabase.from("ec_clusters").select("*").order("number"),
     supabase.from("ec_centre_turnout").select("*"),
     supabase.from("ec_submissions").select("*"),
     supabase
@@ -43,7 +40,11 @@ export async function loadMonitorData() {
       .order("created_at", { ascending: false }),
     supabase.from("ec_offices").select("*").order("sort_order"),
     supabase.from("ec_candidates").select("*").order("sort_order"),
-    supabase.from("ec_profiles").select("id, role, centre_id, cluster_id, last_heartbeat_at, agent_code, full_name"),
+    supabase
+      .from("ec_profiles")
+      .select(
+        "id, role, centre_id, last_heartbeat_at, agent_code, full_name",
+      ),
   ]);
 
   const centreList = (centres ?? []) as Centre[];
@@ -112,7 +113,7 @@ export async function loadMonitorData() {
 
   for (const p of (profiles ?? []) as Profile[]) {
     if (
-      p.role === "polling_agent" &&
+      (p.role === "polling_agent" || p.role === "backup_agent") &&
       p.last_heartbeat_at &&
       now - new Date(p.last_heartbeat_at).getTime() > staleMs
     ) {
@@ -134,24 +135,18 @@ export async function loadMonitorData() {
     }
   }
 
-  const clusterBars = ((clusters ?? []) as Cluster[]).map((cluster) => {
-    const clusterCentres = centreList.filter((c) => c.cluster_id === cluster.id);
-    const voted = clusterCentres.reduce(
-      (s, c) => s + (turnoutMap[c.id]?.voted_count ?? 0),
-      0,
-    );
-    const delegates = clusterCentres.reduce((s, c) => s + c.delegate_count, 0);
+  const centreBars = centreList.map((centre) => {
+    const voted = turnoutMap[centre.id]?.voted_count ?? 0;
     return {
-      id: cluster.id,
-      label: `C${cluster.number}`,
+      id: centre.id,
+      label: centre.code,
       voted,
-      delegates,
+      delegates: centre.delegate_count,
     };
   });
 
   return {
     centres: centreList,
-    clusters: (clusters ?? []) as Cluster[],
     turnoutMap,
     approvedFinals,
     pending,
@@ -161,6 +156,6 @@ export async function loadMonitorData() {
     live,
     alerts,
     resultsByCandidate,
-    clusterBars,
+    centreBars,
   };
 }
