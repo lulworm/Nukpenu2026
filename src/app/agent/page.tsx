@@ -34,7 +34,7 @@ export default async function AgentCentrePage() {
 
   return (
     <div className="space-y-4">
-      <AgentCentreHeader centre={centre} />
+      <AgentCentreHeader key={centre.id} centre={centre} />
 
       {shortfall ? (
         <Card className="border-red-200 bg-red-50">

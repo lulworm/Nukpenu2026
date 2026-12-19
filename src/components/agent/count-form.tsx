@@ -193,7 +193,7 @@ export function CountForm({
   if (!votingEnded) {
     return (
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold">Voting still open</h2>
+        <h2 className="text-lg font-semibold">Voting has not ended</h2>
         <p className="text-sm text-slate-600">
           End voting on the Centre screen before entering candidate numbers.
         </p>

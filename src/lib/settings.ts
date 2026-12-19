@@ -21,7 +21,7 @@ export const DEFAULT_APP_SETTINGS: Omit<AppSettings, "id" | "updated_at"> = {
   org_name: "National Democratic Congress",
   support_contact: null,
   login_help_text: "Sign in with your agent code and password.",
-  monitor_headline: "Operational turnout",
+  monitor_headline: "Election collation",
   show_our_candidate_highlight: true,
   heartbeat_minutes: 15,
   export_filename_prefix: "ndc2026-collation",

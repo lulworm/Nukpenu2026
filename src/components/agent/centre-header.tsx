@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { notify } from "@/components/providers/toast-provider";
@@ -23,6 +23,17 @@ export function AgentCentreHeader({ centre }: { centre: Centre }) {
   const [status, setStatus] = useState(centre.status);
   const [startedAt, setStartedAt] = useState(centre.voting_started_at);
   const [endedAt, setEndedAt] = useState(centre.voting_ended_at);
+
+  useEffect(() => {
+    setStatus(centre.status);
+    setStartedAt(centre.voting_started_at);
+    setEndedAt(centre.voting_ended_at);
+  }, [
+    centre.id,
+    centre.status,
+    centre.voting_started_at,
+    centre.voting_ended_at,
+  ]);
 
   const canStart = !startedAt && !endedAt;
   const canEnd = Boolean(startedAt) && !endedAt;
