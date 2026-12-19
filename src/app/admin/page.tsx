@@ -3,7 +3,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Building2,
+  MapPinned,
   ShieldCheck,
+  UserCheck,
   Users,
   Vote,
 } from "lucide-react";
@@ -57,10 +59,26 @@ export default async function AdminHomePage() {
     {
       href: "/admin/users",
       title: "Accounts",
-      body: "Create admins, agents, and monitors with auto agent codes.",
+      body: "Create logins, import the Excel roster, reset passwords, and SMS codes.",
       tag: "Directory",
       icon: Users,
       tone: "bg-ndc-green/10 text-ndc-green",
+    },
+    {
+      href: "/admin/assign",
+      title: "Assign agents",
+      body: "Place up to four agents per centre and close coverage gaps.",
+      tag: "Directory",
+      icon: UserCheck,
+      tone: "bg-amber-100 text-amber-800",
+    },
+    {
+      href: "/admin/centres",
+      title: "Polling centres",
+      body: "Edit centre names, delegates, booklets, and ballot allocation.",
+      tag: "Directory",
+      icon: MapPinned,
+      tone: "bg-sky-100 text-sky-800",
     },
     {
       href: "/admin/positions",

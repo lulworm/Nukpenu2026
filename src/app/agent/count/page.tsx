@@ -2,14 +2,13 @@ import { requireProfile } from "@/lib/auth";
 import {
   getAgentCentre,
   getCentreSubmissions,
-  getCentreTurnout,
   getOfficesAndCandidates,
 } from "@/lib/centre-queries";
 import { CountForm } from "@/components/agent/count-form";
 import { Card } from "@/components/ui/card";
 
 export default async function AgentCountPage() {
-  const { userId, profile } = await requireProfile([
+  const { profile } = await requireProfile([
     "polling_agent",
     "backup_agent",
     "admin",
@@ -18,13 +17,16 @@ export default async function AgentCountPage() {
   if (!centre) {
     return (
       <Card>
-        <p>No centre assigned.</p>
+        <p>
+          {profile.role === "admin"
+            ? "Choose a test centre above to collate results."
+            : "No centre assigned."}
+        </p>
       </Card>
     );
   }
 
-  const [turnout, submissions, { offices, candidates }] = await Promise.all([
-    getCentreTurnout(centre.id),
+  const [submissions, { offices, candidates }] = await Promise.all([
     getCentreSubmissions(centre.id),
     getOfficesAndCandidates(),
   ]);
@@ -35,10 +37,8 @@ export default async function AgentCountPage() {
   return (
     <CountForm
       centreId={centre.id}
-      userId={userId}
       ballotsReceived={centre.ballots_to_centre}
       delegateCount={centre.delegate_count}
-      votedCount={turnout.voted_count}
       offices={offices}
       candidates={candidates}
       existing={existing}

@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { dutyFromRole, isFieldAgentRole } from "@/lib/field-agent";
+import {
+  CENTRE_AGENT_CAPACITY,
+  CENTRE_BACKUP_CAPACITY,
+  centreSeatSnapshot,
+  dutyFromRole,
+  isFieldAgentRole,
+} from "@/lib/field-agent";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -62,11 +68,40 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const duty = dutyFromRole(target.role);
+
   if (!body.centreId) {
-    return NextResponse.json(
-      { error: "Select a polling centre for this agent" },
-      { status: 400 },
-    );
+    const { error: clearError } = await admin
+      .from("ec_profiles")
+      .update({
+        cluster_id: null,
+        centre_id: null,
+        centre_duty: duty,
+      })
+      .eq("id", target.id);
+
+    if (clearError) {
+      return NextResponse.json({ error: clearError.message }, { status: 400 });
+    }
+
+    await admin.from("ec_audit_logs").insert({
+      actor_id: user.id,
+      action: "agent_unassigned",
+      entity_type: "profile",
+      entity_id: target.id,
+      new_value: {
+        agent_code: target.agent_code,
+        role: target.role,
+        centre_id: null,
+        centre_duty: duty,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      centreId: null,
+      centreDuty: duty,
+    });
   }
 
   const { data: centre } = await admin
@@ -79,60 +114,52 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Centre not found" }, { status: 400 });
   }
 
-  const duty = dutyFromRole(target.role);
-
   const { data: peers, error: peersError } = await admin
     .from("ec_profiles")
     .select("id, role, centre_duty, agent_code")
     .in("role", ["polling_agent", "backup_agent"])
-    .eq("centre_id", body.centreId)
-    .eq("is_active", true);
+    .eq("centre_id", body.centreId);
 
   if (peersError) {
     return NextResponse.json({ error: peersError.message }, { status: 400 });
   }
 
   const others = (peers ?? []).filter((p) => p.id !== target.id);
-  if (others.length >= 2) {
+  const seats = centreSeatSnapshot(others);
+
+  if (seats.total >= CENTRE_AGENT_CAPACITY) {
     return NextResponse.json(
       {
-        error:
-          "This centre already has two agents. Reassign or remove one first.",
+        error: `This centre already has ${CENTRE_AGENT_CAPACITY} agents. Reassign or remove one first.`,
       },
       { status: 400 },
     );
   }
 
-  const otherMain = others.find(
-    (p) =>
-      p.role === "polling_agent" ||
-      (p.role !== "backup_agent" && p.centre_duty !== "backup"),
-  );
-  const otherBackup = others.find(
-    (p) => p.role === "backup_agent" || p.centre_duty === "backup",
-  );
+  if (duty === "main" && seats.hasMain) {
+    const otherMain = seats.mains[0];
+    return NextResponse.json(
+      {
+        error: `Centre already has a main polling agent (${otherMain?.agent_code ?? "taken"}).`,
+      },
+      { status: 400 },
+    );
+  }
 
-  if (duty === "main" && otherMain) {
-    return NextResponse.json(
-      {
-        error: `Centre already has a main polling agent (${otherMain.agent_code}).`,
-      },
-      { status: 400 },
-    );
-  }
-  if (duty === "backup" && otherBackup) {
-    return NextResponse.json(
-      {
-        error: `Centre already has a backup agent (${otherBackup.agent_code}).`,
-      },
-      { status: 400 },
-    );
-  }
-  if (duty === "backup" && !otherMain) {
+  if (duty === "backup" && !seats.hasMain) {
     return NextResponse.json(
       {
         error:
-          "Assign a main polling agent to this centre first, then add the backup agent.",
+          "Assign a main polling agent to this centre first, then add backup agents.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (duty === "backup" && seats.openBackupSlots <= 0) {
+    return NextResponse.json(
+      {
+        error: `Centre already has ${CENTRE_BACKUP_CAPACITY} backup agents.`,
       },
       { status: 400 },
     );

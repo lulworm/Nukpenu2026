@@ -9,7 +9,8 @@ const bodySchema = z.discriminatedUnion("mode", [
     userId: z.string().uuid(),
   }),
   z.object({
-    mode: z.literal("all-polling"),
+    mode: z.literal("selected"),
+    userIds: z.array(z.string().uuid()).min(1).max(500),
     confirm: z.literal("DELETE"),
   }),
 ]);
@@ -66,10 +67,14 @@ async function deletePollingAgent(
   if (targetError || !target) {
     return { ok: false as const, error: "Account not found" };
   }
-  if (target.role !== "polling_agent" && target.role !== "backup_agent") {
+  if (
+    target.role !== "polling_agent" &&
+    target.role !== "backup_agent"
+  ) {
     return {
       ok: false as const,
-      error: "Only polling or backup agent accounts can be deleted this way",
+      error:
+        "Only polling agent and backup agent accounts can be deleted this way",
     };
   }
 
@@ -156,9 +161,18 @@ export async function POST(request: Request) {
     });
   }
 
+  const userIds = body.userIds.filter((id) => id !== user.id);
+  if (userIds.length === 0) {
+    return NextResponse.json(
+      { error: "Select at least one field agent to delete" },
+      { status: 400 },
+    );
+  }
+
   const { data: agents, error: listError } = await admin
     .from("ec_profiles")
-    .select("id, agent_code, full_name")
+    .select("id, agent_code, full_name, role")
+    .in("id", userIds)
     .in("role", ["polling_agent", "backup_agent"]);
 
   if (listError) {
@@ -187,10 +201,11 @@ export async function POST(request: Request) {
     action: "polling_agents_deleted_bulk",
     entity_type: "profile",
     entity_id: null,
-    reason: "Admin deleted all polling agent accounts",
+    reason: "Admin deleted selected field agent accounts",
     new_value: {
       deleted_count: deleted.length,
       failed_count: failures.length,
+      requested: userIds.length,
       agent_codes: deleted.map((row) => row.agentCode),
     },
   });

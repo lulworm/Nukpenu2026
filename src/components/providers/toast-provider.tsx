@@ -62,6 +62,10 @@ export function ToastProvider({
           const supabase = createClient();
           await supabase.auth.signOut();
           window.location.assign("/login?reason=replaced");
+        } else if (res.status === 403) {
+          const supabase = createClient();
+          await supabase.auth.signOut();
+          window.location.assign("/login?reason=inactive");
         }
       } catch {
         // Ignore transient network errors; middleware still enforces on navigation.

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { suggestAgentCodePrefix } from "@/lib/agent-code";
 import { agentEmail } from "@/lib/agent-email";
+import { ACCOUNT_NOT_ACTIVE_MESSAGE } from "@/lib/account-status";
 import {
   SESSION_IN_USE_MESSAGE,
   SESSION_REPLACED_MESSAGE,
@@ -36,6 +37,8 @@ export default function LoginPage() {
       setError(SESSION_REPLACED_MESSAGE);
     } else if (reason === "in_use") {
       setError(SESSION_IN_USE_MESSAGE);
+    } else if (reason === "inactive") {
+      setError(ACCOUNT_NOT_ACTIVE_MESSAGE);
     }
     void (async () => {
       try {
@@ -131,7 +134,7 @@ export default function LoginPage() {
 
     if (!profile.is_active) {
       await supabase.auth.signOut();
-      setError("This account is inactive");
+      setError(ACCOUNT_NOT_ACTIVE_MESSAGE);
       setLoading(false);
       return;
     }

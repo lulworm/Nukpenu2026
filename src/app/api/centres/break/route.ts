@@ -23,7 +23,10 @@ export async function PATCH(request: Request) {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || profile.role !== "polling_agent") {
+  if (
+    !profile ||
+    (profile.role !== "polling_agent" && profile.role !== "admin")
+  ) {
     return NextResponse.json(
       { error: "Only the main polling agent can set On break" },
       { status: 403 },
@@ -46,7 +49,7 @@ export async function PATCH(request: Request) {
   }
 
   const { centreId, onBreak } = parsed.data;
-  if (profile.centre_id !== centreId) {
+  if (profile.role !== "admin" && profile.centre_id !== centreId) {
     return NextResponse.json(
       { error: "You are not assigned to this centre" },
       { status: 403 },

@@ -6,11 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ClipboardList,
   LayoutDashboard,
+  Smartphone,
   LogOut,
+  MapPinned,
   Monitor,
   Search,
   Settings,
   UserRound,
+  UserCheck,
   Users,
   Vote,
   type LucideIcon,
@@ -35,12 +38,15 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
       { href: "/monitor", label: "Live monitor", icon: Monitor },
+      { href: "/agent", label: "Agent UI", icon: Smartphone },
     ],
   },
   {
     label: "Directory",
     items: [
       { href: "/admin/users", label: "Accounts", icon: Users },
+      { href: "/admin/assign", label: "Assign agents", icon: UserCheck },
+      { href: "/admin/centres", label: "Polling centres", icon: MapPinned },
       { href: "/admin/positions", label: "Positions & candidates", icon: Vote },
     ],
   },

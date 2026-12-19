@@ -14,6 +14,8 @@ import {
 } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { PaginationBar } from "@/components/ui/pagination";
+import { usePagination } from "@/hooks/use-pagination";
 import { candidatePhotoUrl } from "@/lib/candidate-photo";
 import { createClient } from "@/lib/supabase/client";
 import { formatPercent } from "@/lib/utils";
@@ -371,8 +373,10 @@ export function Dashboard({
     const totalCentres = centres.length;
     const recorded = centres.filter((c) => c.approval === "approved").length;
     const outstanding = totalCentres - recorded;
-    const voted = centres.reduce((s, c) => s + c.turnout.voted_count, 0);
-    const spoilt = centres.reduce((s, c) => s + c.turnout.spoilt_count, 0);
+    const votingOpen = centres.filter(
+      (c) => Boolean(c.voting_started_at) && !c.voting_ended_at,
+    ).length;
+    const votingEnded = centres.filter((c) => Boolean(c.voting_ended_at)).length;
     const delegates = centres.reduce((s, c) => s + c.delegate_count, 0);
     const rejectedFromCounts = approvedResults.reduce((sum, result) => {
       const rejected = result.payload.rejected_by_office ?? {};
@@ -389,10 +393,10 @@ export function Dashboard({
       totalCentres,
       recorded,
       outstanding,
-      voted,
-      spoilt,
+      votingOpen,
+      votingEnded,
       delegates,
-      rejected: Math.max(rejectedFromCounts, spoilt),
+      rejected: rejectedFromCounts,
       validVotes,
       recordedPct: totalCentres ? (recorded / totalCentres) * 100 : 0,
       outstandingPct: totalCentres ? (outstanding / totalCentres) * 100 : 0,
@@ -522,6 +526,16 @@ export function Dashboard({
       });
   }, [centres, approvedResults, standings]);
 
+  const {
+    page: centrePage,
+    setPage: setCentrePage,
+    pages: centrePages,
+    pageItems: centrePageItems,
+    rangeLabel: centreRange,
+    pageSize: centrePageSize,
+    setPageSize: setCentrePageSize,
+  } = usePagination(centreRows, 20);
+
   const statusChart = useMemo(() => {
     const recorded = centreRows.filter((row) => row.recorded).length;
     const outstanding = centreRows.length - recorded;
@@ -623,9 +637,9 @@ export function Dashboard({
           tone="red"
         />
         <Kpi
-          label="Live turnout"
-          value={kpis.voted.toLocaleString()}
-          hint={formatPercent(kpis.voted, kpis.delegates)}
+          label="Voting open"
+          value={kpis.votingOpen.toLocaleString()}
+          hint={`${kpis.votingEnded} centres ended voting`}
           tone="slate"
         />
       </div>
@@ -851,14 +865,14 @@ export function Dashboard({
                     <tr>
                       <th className="px-3 py-3 font-semibold">Polling centre</th>
                       <th className="px-3 py-3 font-semibold">Status</th>
-                      <th className="px-3 py-3 font-semibold">Turnout</th>
+                      <th className="px-3 py-3 font-semibold">Delegates</th>
                       <th className="px-3 py-3 font-semibold">Our votes</th>
                       <th className="px-3 py-3 font-semibold">Leader</th>
                       <th className="px-3 py-3 font-semibold">Gap</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {centreRows.map((row) => {
+                    {centrePageItems.map((row) => {
                       const gap = row.ourVotes - row.leaderVotes;
                       return (
                         <tr
@@ -879,7 +893,7 @@ export function Dashboard({
                             )}
                           </td>
                           <td className="px-3 py-2.5 font-mono tabular-nums">
-                            {row.voted}/{row.delegates}
+                            {row.delegates}
                           </td>
                           <td className="px-3 py-2.5 font-mono font-semibold text-ndc-green tabular-nums">
                             {row.ourVotes.toLocaleString()}
@@ -904,6 +918,16 @@ export function Dashboard({
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="px-3 pb-3">
+                <PaginationBar
+                  page={centrePage}
+                  pages={centrePages}
+                  rangeLabel={centreRange}
+                  onPageChange={setCentrePage}
+                  pageSize={centrePageSize}
+                  onPageSizeChange={setCentrePageSize}
+                />
               </div>
             </Card>
           </section>

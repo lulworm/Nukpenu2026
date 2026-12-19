@@ -92,9 +92,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Centre not found" }, { status: 404 });
   }
 
-  if (status === "submitted" && !centre.voting_ended_at) {
+  if (!centre.voting_ended_at) {
     return NextResponse.json(
-      { error: "End voting before submitting results" },
+      { error: "End voting before entering results" },
       { status: 400 },
     );
   }

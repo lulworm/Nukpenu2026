@@ -3,6 +3,7 @@ import {
   forceLoginRedirect,
   updateSession,
 } from "@/lib/supabase/middleware";
+import { ACCOUNT_NOT_ACTIVE_MESSAGE } from "@/lib/account-status";
 import { ACTIVE_SESSION_COOKIE } from "@/lib/session";
 import { ROLE_HOME, type AppRole } from "@/lib/types";
 
@@ -45,7 +46,7 @@ export async function middleware(request: NextRequest) {
   if (user) {
     const { data: profile } = await supabase
       .from("ec_profiles")
-      .select("role, must_change_password, active_session_id")
+      .select("role, must_change_password, is_active, active_session_id")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -55,6 +56,16 @@ export async function middleware(request: NextRequest) {
       path === "/setup" ||
       path === "/change-password" ||
       path.startsWith("/api/auth/");
+
+    if (profile && profile.is_active === false && path !== "/login") {
+      if (path.startsWith("/api")) {
+        return NextResponse.json(
+          { error: ACCOUNT_NOT_ACTIVE_MESSAGE, reason: "inactive" },
+          { status: 403 },
+        );
+      }
+      return forceLoginRedirect(request, supabase, "inactive");
+    }
 
     if (
       !skipSessionCheck &&

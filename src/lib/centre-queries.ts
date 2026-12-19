@@ -1,3 +1,4 @@
+import { readAdminTestCentreId } from "@/lib/admin-test-centre";
 import { createClient } from "@/lib/supabase/server";
 import type {
   Booklet,
@@ -10,13 +11,22 @@ import type {
   Submission,
 } from "@/lib/types";
 
+export async function resolveViewCentreId(
+  profile: Pick<Profile, "role" | "centre_id">,
+): Promise<string | null> {
+  if (profile.centre_id) return profile.centre_id;
+  if (profile.role !== "admin") return null;
+  return readAdminTestCentreId();
+}
+
 export async function getAgentCentre(profile: Profile) {
-  if (!profile.centre_id) return null;
+  const centreId = await resolveViewCentreId(profile);
+  if (!centreId) return null;
   const supabase = await createClient();
   const { data: centre } = await supabase
     .from("ec_centres")
     .select("*")
-    .eq("id", profile.centre_id)
+    .eq("id", centreId)
     .maybeSingle();
   return centre as Centre | null;
 }

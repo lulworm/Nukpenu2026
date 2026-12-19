@@ -6,6 +6,8 @@ import { notify } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PaginationBar } from "@/components/ui/pagination";
+import { usePagination } from "@/hooks/use-pagination";
 import type { Centre, Submission } from "@/lib/types";
 import { formatTime } from "@/lib/utils";
 
@@ -71,6 +73,16 @@ export function ApprovalQueue({
     setLoading(null);
   }
 
+  const {
+    page,
+    setPage,
+    pages,
+    pageItems,
+    rangeLabel,
+    pageSize,
+    setPageSize,
+  } = usePagination(items, 10, items.length);
+
   if (!items.length) {
     return (
       <Card>
@@ -86,7 +98,7 @@ export function ApprovalQueue({
           {error}
         </p>
       ) : null}
-      {items.map((item) => (
+      {pageItems.map((item) => (
         <Card key={item.id} className="space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -129,6 +141,14 @@ export function ApprovalQueue({
           </div>
         </Card>
       ))}
+      <PaginationBar
+        page={page}
+        pages={pages}
+        rangeLabel={rangeLabel}
+        onPageChange={setPage}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   );
 }

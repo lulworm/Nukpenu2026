@@ -1,7 +1,6 @@
-/** Bottom nav for polling agents — Vote stays centered as the main action. */
+/** Bottom nav for polling agents — collation after voting ends. */
 export const POLLING_AGENT_NAV = [
   { href: "/agent", label: "Centre" },
-  { href: "/agent/vote", label: "Vote" },
-  { href: "/agent/count", label: "Count" },
+  { href: "/agent/count", label: "Collate" },
   { href: "/account", label: "Account" },
 ] as const;

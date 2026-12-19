@@ -1,35 +1,27 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Card, StatCard } from "@/components/ui/card";
-import { formatPercent } from "@/lib/utils";
 
 export default async function CoordinatorHomePage() {
   const supabase = await createClient();
-  const [{ data: centres }, { data: turnouts }, { count: approvedCount }] =
-    await Promise.all([
-      supabase.from("ec_centres").select("id, status, delegate_count"),
-      supabase.from("ec_centre_turnout").select("*"),
-      supabase
-        .from("ec_submissions")
-        .select("*", { count: "exact", head: true })
-        .eq("kind", "final_count")
-        .eq("status", "approved"),
-    ]);
+  const [{ data: centres }, { count: approvedCount }] = await Promise.all([
+    supabase
+      .from("ec_centres")
+      .select("id, status, voting_started_at, voting_ended_at, delegate_count"),
+    supabase
+      .from("ec_submissions")
+      .select("*", { count: "exact", head: true })
+      .eq("kind", "final_count")
+      .eq("status", "approved"),
+  ]);
 
-  const liveVoted = (turnouts ?? []).reduce(
-    (s, t) => s + (t.voted_count ?? 0),
-    0,
-  );
-  const liveMale = (turnouts ?? []).reduce((s, t) => s + (t.male_count ?? 0), 0);
-  const liveFemale = (turnouts ?? []).reduce(
-    (s, t) => s + (t.female_count ?? 0),
-    0,
-  );
   const centreCount = centres?.length ?? 0;
-  const delegateCount = (centres ?? []).reduce(
-    (sum, centre) => sum + centre.delegate_count,
-    0,
-  );
+  const votingNow = (centres ?? []).filter(
+    (c) => Boolean(c.voting_started_at) && !c.voting_ended_at,
+  ).length;
+  const votingEnded = (centres ?? []).filter((c) =>
+    Boolean(c.voting_ended_at),
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -37,8 +29,8 @@ export default async function CoordinatorHomePage() {
         <div>
           <h2 className="text-2xl font-semibold">Command overview</h2>
           <p className="text-slate-600">
-            Live turnout and provisional results from polling agents feed the
-            board as soon as counts are submitted.
+            Agents start and end voting, then enter candidate numbers for
+            collation.
           </p>
         </div>
         <Link
@@ -50,33 +42,19 @@ export default async function CoordinatorHomePage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Live turnout"
-          value={liveVoted}
-          hint={formatPercent(liveVoted, delegateCount)}
-        />
-        <StatCard label="Male / Female" value={`${liveMale} / ${liveFemale}`} />
+        <StatCard label="Voting now" value={votingNow} />
+        <StatCard label="Voting ended" value={votingEnded} />
         <StatCard
           label="Results recorded"
           value={`${approvedCount ?? 0} / ${centreCount}`}
         />
-        <StatCard
-          label="Voting now"
-          value={(centres ?? []).filter((c) => c.status === "voting").length}
-        />
+        <StatCard label="Polling centres" value={centreCount} />
       </div>
 
       <Card>
         <p className="text-sm text-slate-600">
-          Assign polling agents (created in Admin → Accounts) from{" "}
-          <Link className="font-medium text-navy underline" href="/coordinator/agents">
-            Agents
-          </Link>
-          . Open the{" "}
-          <Link className="font-medium text-navy underline" href="/monitor">
-            monitoring board
-          </Link>{" "}
-          for the full status wall, incidents, and provisional results.
+          Open the monitor board for live standings after agents submit
+          collation.
         </p>
       </Card>
     </div>

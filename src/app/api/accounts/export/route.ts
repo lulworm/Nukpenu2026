@@ -44,7 +44,7 @@ export async function GET() {
     const centre = a.centre_id ? centreMap.get(a.centre_id) : null;
     return {
       [ROSTER_HEADERS[0]]: a.full_name,
-      [ROSTER_HEADERS[1]]: a.phone ?? "",
+      [ROSTER_HEADERS[1]]: (a.phone ?? "").replace(/\s+/g, ""),
       [ROSTER_HEADERS[2]]: a.agent_code,
       [ROSTER_HEADERS[3]]: centre?.name ?? "",
       [ROSTER_HEADERS[4]]: roleToRosterLabel(a.role),

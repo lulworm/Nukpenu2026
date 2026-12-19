@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PaginationBar } from "@/components/ui/pagination";
+import { usePagination } from "@/hooks/use-pagination";
 import type { Candidate, Office } from "@/lib/types";
 
 type PendingDelete =
@@ -87,6 +89,15 @@ export function OfficeManager({
   const [officeName, setOfficeName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const {
+    page: officePage,
+    setPage: setOfficePage,
+    pages: officePages,
+    pageItems: officePageItems,
+    rangeLabel: officeRange,
+    pageSize: officePageSize,
+    setPageSize: setOfficePageSize,
+  } = usePagination(offices, 8, offices.length);
   const [editingOfficeId, setEditingOfficeId] = useState<string | null>(null);
   const [editingOfficeName, setEditingOfficeName] = useState("");
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
@@ -424,7 +435,7 @@ export function OfficeManager({
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {offices.map((office) => {
+        {officePageItems.map((office) => {
           const officeCandidates = candidates.filter(
             (c) => c.office_id === office.id,
           );
@@ -580,6 +591,14 @@ export function OfficeManager({
           );
         })}
       </div>
+      <PaginationBar
+        page={officePage}
+        pages={officePages}
+        rangeLabel={officeRange}
+        onPageChange={setOfficePage}
+        pageSize={officePageSize}
+        onPageSizeChange={setOfficePageSize}
+      />
 
       {draft ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ndc-black/45 p-4 sm:items-center">

@@ -45,8 +45,8 @@ export function suggestAgentCodePrefix(raw: string): string {
 }
 
 /**
- * Next incremental agent code for a role: PREFIX-001, PREFIX-002, …
- * Uses the highest existing numeric suffix for that role prefix.
+ * Random agent code for a role: PREFIX-NNN (3 digits, 000–999).
+ * Avoids codes already present in existingCodes.
  */
 export function generateAgentCode({
   role,
@@ -56,15 +56,22 @@ export function generateAgentCode({
   existingCodes: string[];
 }): string {
   const prefix = ROLE_PREFIX[role];
-  const pattern = new RegExp(`^${prefix}-(\\d+)$`, "i");
-  let max = 0;
+  const used = new Set(
+    existingCodes.map((c) => c.trim().toUpperCase()).filter(Boolean),
+  );
 
-  for (const raw of existingCodes) {
-    const match = raw.trim().toUpperCase().match(pattern);
-    if (!match) continue;
-    const n = Number(match[1]);
-    if (Number.isFinite(n) && n > max) max = n;
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const n = Math.floor(Math.random() * 1000);
+    const code = `${prefix}-${String(n).padStart(3, "0")}`;
+    if (!used.has(code)) return code;
   }
 
-  return `${prefix}-${String(max + 1).padStart(3, "0")}`;
+  // Extremely unlikely: fall back to a 4-digit random suffix.
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const n = Math.floor(Math.random() * 10000);
+    const code = `${prefix}-${String(n).padStart(4, "0")}`;
+    if (!used.has(code)) return code;
+  }
+
+  return `${prefix}-${Date.now().toString().slice(-3)}`;
 }

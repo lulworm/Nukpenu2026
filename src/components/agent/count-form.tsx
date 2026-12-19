@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
+import Link from "next/link";
 import { UserRound } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { candidatePhotoUrl } from "@/lib/candidate-photo";
 import { notify } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import {
   isOverVoting,
   reconcileCentre,
   reconcileOffice,
-  suggestedUnusedBallots,
 } from "@/lib/reconciliation";
 import type { Candidate, Office, Submission } from "@/lib/types";
 
@@ -27,20 +26,16 @@ function hasSavedUnused(payload: { unused_ballots?: number }): boolean {
 
 export function CountForm({
   centreId,
-  userId,
   ballotsReceived,
   delegateCount,
-  votedCount: initialVotedCount,
   offices,
   candidates,
   existing,
   votingEnded,
 }: {
   centreId: string;
-  userId: string;
   ballotsReceived: number;
   delegateCount: number;
-  votedCount: number;
   offices: Office[];
   candidates: Candidate[];
   existing: Submission | null;
@@ -54,11 +49,8 @@ export function CountForm({
 
   const savedUnused = hasSavedUnused(payload);
   const [unused, setUnused] = useState(() =>
-    savedUnused
-      ? payload.unused_ballots!
-      : suggestedUnusedBallots(ballotsReceived, initialVotedCount),
+    savedUnused ? payload.unused_ballots! : 0,
   );
-  const [unusedTouched, setUnusedTouched] = useState(savedUnused);
   const [votes, setVotes] = useState<Record<string, number>>(
     payload.votes ?? {},
   );
@@ -68,61 +60,9 @@ export function CountForm({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [votingIsEnded, setVotingEnded] = useState(votingEnded);
-  const [votedCount, setVotedCount] = useState(initialVotedCount);
   const [submitted, setSubmitted] = useState(
     existing?.status === "submitted" || existing?.status === "approved",
   );
-
-  // Keep day turnout fresh — over-vote warnings depend on it.
-  useEffect(() => {
-    setVotedCount(initialVotedCount);
-  }, [initialVotedCount]);
-
-  // Keep suggested unused in sync with turnout until the agent edits it.
-  useEffect(() => {
-    if (unusedTouched) return;
-    setUnused(suggestedUnusedBallots(ballotsReceived, votedCount));
-  }, [ballotsReceived, votedCount, unusedTouched]);
-
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-
-    async function refreshTurnout() {
-      const { data } = await supabase
-        .from("ec_centre_turnout")
-        .select("voted_count")
-        .eq("centre_id", centreId)
-        .maybeSingle();
-      if (!cancelled && data && typeof data.voted_count === "number") {
-        setVotedCount(data.voted_count);
-      }
-    }
-
-    void refreshTurnout();
-
-    const channel = supabase
-      .channel(`count-turnout-${centreId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "ec_turnout_events",
-          filter: `centre_id=eq.${centreId}`,
-        },
-        () => {
-          void refreshTurnout();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      cancelled = true;
-      void supabase.removeChannel(channel);
-    };
-  }, [centreId]);
 
   const ballotsInBox = Math.max(0, ballotsReceived - unused);
 
@@ -158,14 +98,18 @@ export function CountForm({
     [ballotsReceived, unused, ballotsInBox],
   );
 
-  const overVoting = isOverVoting(votedCount, delegateCount);
+  const countedBallots = officeChecks.reduce(
+    (max, row) => Math.max(max, row.votes + row.rejected),
+    0,
+  );
+  const overVoting = isOverVoting(countedBallots, delegateCount);
   const officeFailures = officeChecks.filter((row) => !row.ok);
 
   const alertMessages = useMemo(() => {
     const rows: string[] = [];
     if (overVoting) {
       rows.push(
-        `Votes exceeded: ${votedCount} voted against ${delegateCount} delegates.`,
+        `Votes exceeded: ${countedBallots} counted against ${delegateCount} delegates.`,
       );
     }
     if (!centreBalance.ok && centreBalance.message) {
@@ -177,32 +121,11 @@ export function CountForm({
     return rows;
   }, [
     overVoting,
-    votedCount,
+    countedBallots,
     delegateCount,
     centreBalance,
     officeFailures,
   ]);
-
-  async function endVoting() {
-    setLoading(true);
-    const supabase = createClient();
-    await supabase
-      .from("ec_centres")
-      .update({
-        voting_ended_at: new Date().toISOString(),
-        status: "closed",
-      })
-      .eq("id", centreId);
-    await supabase.from("ec_audit_logs").insert({
-      actor_id: userId,
-      action: "voting_ended",
-      entity_type: "centre",
-      entity_id: centreId,
-    });
-    setVotingEnded(true);
-    setMessage("Voting ended — enter the final count");
-    setLoading(false);
-  }
 
   async function save(status: "draft" | "submitted") {
     setLoading(true);
@@ -267,25 +190,19 @@ export function CountForm({
     await save("submitted");
   }
 
-  if (!votingIsEnded) {
+  if (!votingEnded) {
     return (
       <Card className="space-y-4">
         <h2 className="text-lg font-semibold">Voting still open</h2>
         <p className="text-sm text-slate-600">
-          End voting before entering provisional results.
+          End voting on the Centre screen before entering candidate numbers.
         </p>
-        {overVoting ? (
-          <p
-            role="alert"
-            className="rounded-xl bg-red-600 px-3 py-3 text-sm font-semibold text-white"
-          >
-            Votes exceeded: {votedCount} voted against {delegateCount}{" "}
-            delegates.
-          </p>
-        ) : null}
-        <Button size="lg" className="w-full" onClick={() => void endVoting()} disabled={loading}>
-          End voting and open count
-        </Button>
+        <Link
+          href="/agent"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-navy px-4 text-base font-medium text-white"
+        >
+          Go to Centre
+        </Link>
       </Card>
     );
   }
@@ -337,12 +254,12 @@ export function CountForm({
       ) : null}
 
       <Card>
-        <h2 className="text-lg font-semibold">Provisional results</h2>
+        <h2 className="text-lg font-semibold">Collate results</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Ballots received: {ballotsReceived}. In box: {ballotsInBox}. Voted
-          during day:{" "}
+          Enter the votes for each candidate. Ballots received: {ballotsReceived}.
+          In box: {ballotsInBox}. Counted:{" "}
           <span className={overVoting ? "font-semibold text-red-700" : ""}>
-            {votedCount}
+            {countedBallots}
           </span>
           .
         </p>
@@ -351,7 +268,7 @@ export function CountForm({
             role="alert"
             className="mt-3 rounded-xl bg-red-600 px-3 py-3 text-sm font-semibold text-white"
           >
-            Votes exceeded: {votedCount} voted against {delegateCount}{" "}
+            Votes exceeded: {countedBallots} counted against {delegateCount}{" "}
             delegates.
           </p>
         ) : null}
@@ -372,28 +289,13 @@ export function CountForm({
             className="w-full rounded-xl border border-slate-300 px-4 py-3"
             value={unused}
             onChange={(e) => {
-              setUnusedTouched(true);
               setUnused(parseNonNegInt(e.target.value));
             }}
           />
           <span className="block text-xs text-slate-500">
-            Prefills as ballots received − day turnout ({ballotsReceived} −{" "}
-            {votedCount}). Edit if your unused stack differs. In box:{" "}
-            {ballotsInBox}.
+            Unused ballots left after voting. In box: {ballotsInBox}.
           </span>
         </label>
-        {unusedTouched ? (
-          <button
-            type="button"
-            className="mt-2 text-xs font-medium text-navy underline"
-            onClick={() => {
-              setUnusedTouched(false);
-              setUnused(suggestedUnusedBallots(ballotsReceived, votedCount));
-            }}
-          >
-            Reset to suggested
-          </button>
-        ) : null}
       </Card>
 
       {offices.map((office) => {
@@ -453,6 +355,8 @@ export function CountForm({
                       type="number"
                       inputMode="numeric"
                       min={0}
+                      name={`votes-${c.id}`}
+                      aria-label={`Votes for ${c.full_name}`}
                       className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-center tabular-nums"
                       value={votes[c.id] || 0}
                       onChange={(e) =>
@@ -554,7 +458,7 @@ export function CountForm({
           size="lg"
           disabled={loading || alertMessages.length > 0}
         >
-          Submit results
+          Submit collation
         </Button>
       </div>
     </form>

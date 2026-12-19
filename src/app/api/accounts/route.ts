@@ -19,6 +19,12 @@ const bodySchema = z.object({
   ]),
   password: z.string().min(8).max(128),
   centreId: z.string().uuid().nullable().optional(),
+  /** Optional preview code from the UI; regenerated if taken. */
+  agentCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Z]{2,3}-\d{3,4}$/i)
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -88,10 +94,15 @@ export async function POST(request: Request) {
   const existingCodes = (codeRows ?? []).map((row) =>
     String(row.agent_code ?? ""),
   );
-  const agentCode = generateAgentCode({
-    role: body.role as AppRole,
-    existingCodes,
-  });
+  const used = new Set(existingCodes.map((c) => c.trim().toUpperCase()));
+  const preferred = body.agentCode?.trim().toUpperCase();
+  const agentCode =
+    preferred && !used.has(preferred)
+      ? preferred
+      : generateAgentCode({
+          role: body.role as AppRole,
+          existingCodes,
+        });
 
   const email = agentEmail(agentCode);
   const { data: created, error: createError } =
@@ -109,22 +120,30 @@ export async function POST(request: Request) {
     );
   }
 
-  const { error: profileError } = await admin.from("ec_profiles").insert({
-    id: created.user.id,
-    agent_code: agentCode,
-    full_name: body.fullName.trim(),
-    role: body.role,
-    cluster_id: centreClusterId,
-    centre_id: body.centreId ?? null,
-    centre_duty: isFieldAgentRole(body.role)
-      ? dutyFromRole(body.role)
-      : null,
-    must_change_password: true,
-  });
+  const { data: profile, error: profileError } = await admin
+    .from("ec_profiles")
+    .insert({
+      id: created.user.id,
+      agent_code: agentCode,
+      full_name: body.fullName.trim(),
+      role: body.role,
+      cluster_id: centreClusterId,
+      centre_id: body.centreId ?? null,
+      centre_duty: isFieldAgentRole(body.role)
+        ? dutyFromRole(body.role)
+        : null,
+      must_change_password: true,
+      is_active: !isFieldAgentRole(body.role),
+    })
+    .select("*")
+    .single();
 
-  if (profileError) {
+  if (profileError || !profile) {
     await admin.auth.admin.deleteUser(created.user.id);
-    return NextResponse.json({ error: profileError.message }, { status: 409 });
+    return NextResponse.json(
+      { error: profileError?.message ?? "Could not create profile" },
+      { status: 409 },
+    );
   }
 
   const { error: auditError } = await admin.from("ec_audit_logs").insert({
@@ -148,15 +167,16 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     {
-      id: created.user.id,
-      agentCode,
-      fullName: body.fullName.trim(),
-      role: body.role,
-      clusterId: null,
-      centreId: body.centreId ?? null,
-      isActive: true,
-      mustChangePassword: true,
-      createdAt: new Date().toISOString(),
+      id: profile.id,
+      agentCode: profile.agent_code,
+      fullName: profile.full_name,
+      role: profile.role,
+      clusterId: profile.cluster_id,
+      centreId: profile.centre_id,
+      isActive: profile.is_active,
+      mustChangePassword: profile.must_change_password,
+      createdAt: profile.created_at,
+      profile,
     },
     { status: 201 },
   );

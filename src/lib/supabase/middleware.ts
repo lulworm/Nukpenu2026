@@ -34,7 +34,7 @@ export async function updateSession(request: NextRequest) {
 export async function forceLoginRedirect(
   request: NextRequest,
   supabase: Awaited<ReturnType<typeof updateSession>>["supabase"],
-  reason: "replaced" | "auth" = "replaced",
+  reason: "replaced" | "auth" | "inactive" = "replaced",
 ) {
   await supabase.auth.signOut();
   const url = request.nextUrl.clone();

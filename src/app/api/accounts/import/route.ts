@@ -1,13 +1,20 @@
 import { NextResponse } from "next/server";
-import * as XLSX from "xlsx";
+import {
+  parseRosterWorkbook,
+  previewAgentImport,
+} from "@/lib/agent-import";
 import { agentEmail } from "@/lib/agent-email";
 import {
-  rosterRowFromCells,
+  normalizePhone,
   resolveRosterCentre,
   type RosterRow,
 } from "@/lib/agent-roster";
 import { DEFAULT_TEMP_PASSWORD } from "@/lib/default-password";
-import { dutyFromRole } from "@/lib/field-agent";
+import {
+  CENTRE_BACKUP_CAPACITY,
+  dutyFromRole,
+  isFieldAgentRole,
+} from "@/lib/field-agent";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole, Centre, Profile } from "@/lib/types";
@@ -20,30 +27,6 @@ type ImportResultRow = {
   centreCode?: string | null;
   centreName?: string | null;
 };
-
-function parseWorkbook(buffer: ArrayBuffer): RosterRow[] {
-  const workbook = XLSX.read(buffer, { type: "array" });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) throw new Error("Workbook has no sheets");
-  const sheet = workbook.Sheets[sheetName];
-  const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-    defval: "",
-  });
-  const rows: RosterRow[] = [];
-  const errors: string[] = [];
-  for (const [index, raw] of json.entries()) {
-    const parsed = rosterRowFromCells(raw);
-    if (!parsed.ok) {
-      errors.push(`Row ${index + 2}: ${parsed.error}`);
-      continue;
-    }
-    rows.push(parsed.row);
-  }
-  if (errors.length && rows.length === 0) {
-    throw new Error(errors.slice(0, 5).join("; "));
-  }
-  return rows;
-}
 
 async function createImportedAgent(
   admin: ReturnType<typeof createAdminClient>,
@@ -78,6 +61,7 @@ async function createImportedAgent(
   }
 
   const duty = dutyFromRole(row.role);
+  const phone = normalizePhone(row.phone);
   const { data: profile, error: profileError } = await admin
     .from("ec_profiles")
     .insert({
@@ -85,10 +69,10 @@ async function createImportedAgent(
       agent_code: row.agentCode,
       full_name: row.fullName,
       role: row.role,
-      phone: row.phone,
+      phone,
       centre_duty: duty,
       must_change_password: true,
-      is_active: true,
+      is_active: !isFieldAgentRole(row.role),
     })
     .select("*")
     .single();
@@ -133,9 +117,9 @@ export async function POST(request: Request) {
     );
   }
 
-  let rows: RosterRow[];
+  let parsed;
   try {
-    rows = parseWorkbook(await file.arrayBuffer());
+    parsed = parseRosterWorkbook(await file.arrayBuffer());
   } catch (err) {
     return NextResponse.json(
       {
@@ -146,6 +130,19 @@ export async function POST(request: Request) {
     );
   }
 
+  if (parsed.errors.length && parsed.rows.length === 0) {
+    return NextResponse.json(
+      {
+        error: parsed.errors
+          .slice(0, 5)
+          .map((err) => `Row ${err.excelRow}: ${err.error}`)
+          .join("; "),
+      },
+      { status: 400 },
+    );
+  }
+
+  const rows: RosterRow[] = parsed.rows;
   if (rows.length === 0) {
     return NextResponse.json(
       { error: "No agent rows found in the workbook" },
@@ -156,24 +153,42 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const [{ data: centreRows }, { data: codeRows }] = await Promise.all([
     admin.from("ec_centres").select("*").order("name"),
-    admin.from("ec_profiles").select("agent_code, role, centre_id, centre_duty"),
+    admin
+      .from("ec_profiles")
+      .select("agent_code, full_name, role, centre_id, centre_duty"),
   ]);
 
   const centres = (centreRows ?? []) as Centre[];
+  const preview = previewAgentImport({
+    parsed,
+    centres,
+    existing: codeRows ?? [],
+  });
+  if (!preview.canImport) {
+    return NextResponse.json(
+      {
+        error:
+          "This roster still has conflicts. Review and correct the Excel file before importing.",
+        preview,
+      },
+      { status: 409 },
+    );
+  }
+
   const existingCodes = new Set(
     (codeRows ?? []).map((r) => String(r.agent_code ?? "").toUpperCase()),
   );
 
   type SeatMap = {
     mainId: string | null;
-    backupId: string | null;
+    backupIds: string[];
   };
   const seats = new Map<string, SeatMap>();
   for (const p of codeRows ?? []) {
     if (!p.centre_id) continue;
-    const seat = seats.get(p.centre_id) ?? { mainId: null, backupId: null };
+    const seat = seats.get(p.centre_id) ?? { mainId: null, backupIds: [] };
     if (p.role === "backup_agent" || p.centre_duty === "backup") {
-      seat.backupId = String(p.agent_code);
+      seat.backupIds.push(String(p.agent_code));
     } else if (p.role === "polling_agent") {
       seat.mainId = String(p.agent_code);
     }
@@ -183,7 +198,7 @@ export async function POST(request: Request) {
   const results: ImportResultRow[] = [];
   const createdProfiles: Profile[] = [];
 
-  // Create every account first (polling agents before backups for cleaner assign).
+  // Always process main polling agents before backups so centre seats open correctly.
   const ordered = [
     ...rows.filter((r) => r.role === "polling_agent"),
     ...rows.filter((r) => r.role === "backup_agent"),
@@ -192,6 +207,7 @@ export async function POST(request: Request) {
     ),
   ];
 
+  // Pass 1: create + assign mains. Pass 2: create + assign backups.
   for (const row of ordered) {
     const created = await createImportedAgent(admin, row, existingCodes);
     if (!created.ok) {
@@ -219,7 +235,7 @@ export async function POST(request: Request) {
     const duty = dutyFromRole(row.role as AppRole);
     const seat = seats.get(matched.centre.id) ?? {
       mainId: null,
-      backupId: null,
+      backupIds: [],
     };
 
     if (duty === "main" && seat.mainId) {
@@ -234,12 +250,12 @@ export async function POST(request: Request) {
       createdProfiles.push(created.profile);
       continue;
     }
-    if (duty === "backup" && seat.backupId) {
+    if (duty === "backup" && seat.backupIds.length >= CENTRE_BACKUP_CAPACITY) {
       results.push({
         agentCode: row.agentCode,
         fullName: row.fullName,
         status: "created",
-        detail: `Created unassigned — backup seat taken by ${seat.backupId} at ${matched.centre.name}`,
+        detail: `Created unassigned — backup seats full (${seat.backupIds.join(", ")}) at ${matched.centre.name}`,
         centreCode: matched.centre.code,
         centreName: matched.centre.name,
       });
@@ -265,7 +281,7 @@ export async function POST(request: Request) {
         centre_id: matched.centre.id,
         cluster_id: matched.centre.cluster_id,
         centre_duty: duty,
-        phone: row.phone,
+        phone: normalizePhone(row.phone),
       })
       .eq("id", created.id);
 
@@ -280,13 +296,13 @@ export async function POST(request: Request) {
       });
       createdProfiles.push({
         ...created.profile,
-        phone: row.phone,
+        phone: normalizePhone(row.phone),
       });
       continue;
     }
 
     if (duty === "main") seat.mainId = row.agentCode;
-    else seat.backupId = row.agentCode;
+    else seat.backupIds.push(row.agentCode);
     seats.set(matched.centre.id, seat);
 
     const assignedProfile: Profile = {
@@ -294,7 +310,7 @@ export async function POST(request: Request) {
       centre_id: matched.centre.id,
       cluster_id: matched.centre.cluster_id,
       centre_duty: duty,
-      phone: row.phone,
+      phone: normalizePhone(row.phone),
     };
     createdProfiles.push(assignedProfile);
 

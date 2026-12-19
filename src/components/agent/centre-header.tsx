@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { notify } from "@/components/providers/toast-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,52 +18,61 @@ function statusTone(status: CentreStatus) {
 }
 
 export function AgentCentreHeader({ centre }: { centre: Centre }) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState(centre.status);
   const [startedAt, setStartedAt] = useState(centre.voting_started_at);
-  const [endedAt] = useState(centre.voting_ended_at);
+  const [endedAt, setEndedAt] = useState(centre.voting_ended_at);
 
-  const canStart = !startedAt && status === "not_open";
+  const canStart = !startedAt && !endedAt;
+  const canEnd = Boolean(startedAt) && !endedAt;
 
-  async function startVoting() {
+  async function runVoting(action: "start" | "end") {
     setLoading(true);
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const startedAtIso = new Date().toISOString();
-    const { error } = await supabase
-      .from("ec_centres")
-      .update({
-        status: "voting",
-        voting_started_at: startedAtIso,
-      })
-      .eq("id", centre.id);
-    if (error) {
-      notify("error", "Could not start voting", error.message);
+    try {
+      const res = await fetch("/api/centres/voting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ centreId: centre.id, action }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        status?: CentreStatus;
+        voting_started_at?: string | null;
+        voting_ended_at?: string | null;
+      };
+      if (!res.ok) {
+        notify(
+          "error",
+          action === "start" ? "Could not start voting" : "Could not end voting",
+          data.error,
+        );
+        return;
+      }
+      if (data.status) setStatus(data.status);
+      if (data.voting_started_at !== undefined) {
+        setStartedAt(data.voting_started_at);
+      }
+      if (data.voting_ended_at !== undefined) {
+        setEndedAt(data.voting_ended_at);
+      }
+      notify(
+        "success",
+        action === "start" ? "Voting started" : "Voting ended",
+        action === "end"
+          ? "Enter the candidate numbers on Collate."
+          : undefined,
+      );
+      router.refresh();
+    } catch {
+      notify(
+        "error",
+        action === "start" ? "Could not start voting" : "Could not end voting",
+        "Network error",
+      );
+    } finally {
       setLoading(false);
-      return;
     }
-    if (user) {
-      await supabase.from("ec_audit_logs").insert({
-        actor_id: user.id,
-        action: "voting_started",
-        entity_type: "centre",
-        entity_id: centre.id,
-      });
-      await supabase.from("ec_submissions").insert({
-        centre_id: centre.id,
-        kind: "opening",
-        status: "submitted",
-        payload: { voting_started_at: startedAtIso },
-        submitted_by: user.id,
-        submitted_at: startedAtIso,
-      });
-    }
-    setStatus("voting");
-    setStartedAt(startedAtIso);
-    notify("success", "Voting started");
-    setLoading(false);
   }
 
   return (
@@ -84,11 +94,30 @@ export function AgentCentreHeader({ centre }: { centre: Centre }) {
           <Button
             className="mt-4 w-full"
             size="lg"
-            onClick={() => void startVoting()}
+            onClick={() => void runVoting("start")}
             disabled={loading}
           >
             {loading ? "Starting…" : "Start voting"}
           </Button>
+        ) : null}
+        {canEnd ? (
+          <Button
+            className="mt-4 w-full"
+            size="lg"
+            variant="secondary"
+            onClick={() => void runVoting("end")}
+            disabled={loading}
+          >
+            {loading ? "Ending…" : "End voting"}
+          </Button>
+        ) : null}
+        {endedAt ? (
+          <Link
+            href="/agent/count"
+            className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-navy px-4 text-base font-medium text-white"
+          >
+            Enter candidate numbers
+          </Link>
         ) : null}
       </Card>
 

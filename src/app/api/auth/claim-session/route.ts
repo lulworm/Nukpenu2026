@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { ACCOUNT_NOT_ACTIVE_MESSAGE } from "@/lib/account-status";
 import { getAppSettings } from "@/lib/settings";
 import {
   ACTIVE_SESSION_COOKIE,
@@ -42,12 +43,24 @@ export async function POST() {
 
   const { data: profile, error: profileError } = await supabase
     .from("ec_profiles")
-    .select("active_session_id, last_heartbeat_at")
+    .select("is_active, active_session_id, last_heartbeat_at")
     .eq("id", user.id)
     .maybeSingle();
 
   if (profileError) {
     return NextResponse.json({ error: profileError.message }, { status: 400 });
+  }
+
+  if (profile && profile.is_active === false) {
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Login page also signs out after this response.
+    }
+    return NextResponse.json(
+      { error: ACCOUNT_NOT_ACTIVE_MESSAGE, reason: "inactive" },
+      { status: 403 },
+    );
   }
 
   const jar = await cookies();

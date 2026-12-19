@@ -4,10 +4,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { generateAgentCode, roleLabel } from "@/lib/agent-code";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { PasswordInput } from "@/components/ui/password-input";
 import { notify } from "@/components/providers/toast-provider";
-import type { AppRole } from "@/lib/types";
+import { isFieldAgentRole } from "@/lib/field-agent";
+import type { AppRole, Profile } from "@/lib/types";
 
 const ALL_ROLES: AppRole[] = [
   "admin",
@@ -28,14 +28,19 @@ export type CreatedAccount = {
   isActive: boolean;
   mustChangePassword: boolean;
   createdAt: string;
+  profile?: Profile;
 };
 
 export function CreateUserForm({
   allowedRoles = ALL_ROLES,
   onCreated,
+  onCancel,
+  showCancel = false,
 }: {
   allowedRoles?: AppRole[];
   onCreated?: (account: CreatedAccount) => void;
+  onCancel?: () => void;
+  showCancel?: boolean;
 }) {
   const [role, setRole] = useState<AppRole>(allowedRoles[0]);
   const [fullName, setFullName] = useState("");
@@ -43,7 +48,6 @@ export function CreateUserForm({
   const [existingCodes, setExistingCodes] = useState<string[]>([]);
   const [codesLoaded, setCodesLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const agentCode = useMemo(
@@ -73,7 +77,6 @@ export function CreateUserForm({
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setMessage(null);
     try {
       const res = await fetch("/api/accounts", {
         method: "POST",
@@ -82,31 +85,73 @@ export function CreateUserForm({
           fullName,
           role,
           password,
+          agentCode,
         }),
       });
-      const data = (await res.json()) as CreatedAccount & { error?: string };
+      const data = (await res.json()) as CreatedAccount & {
+        error?: string;
+        agent_code?: string;
+        full_name?: string;
+        cluster_id?: string | null;
+        centre_id?: string | null;
+        is_active?: boolean;
+        must_change_password?: boolean;
+        created_at?: string;
+      };
       if (!res.ok) {
         setError(data.error ?? "Failed to create account");
         notify("error", "Account not created", data.error);
         return;
       }
-      const createdCode = data.agentCode ?? agentCode;
-      setMessage(`Created ${createdCode}`);
-      notify("success", "Account created", createdCode);
+      const createdCode =
+        data.agentCode ??
+        data.agent_code ??
+        data.profile?.agent_code ??
+        agentCode;
+      const createdId = data.id ?? data.profile?.id;
+      notify(
+        "success",
+        "Account created",
+        isFieldAgentRole(role)
+          ? `${createdCode} · enable this agent before they can sign in`
+          : createdCode,
+      );
       setExistingCodes((prev) => [...prev, createdCode]);
       setFullName("");
       setPassword("Pass1234");
-      if (data.id && data.agentCode) {
+      if (createdId) {
         onCreated?.({
-          id: data.id,
-          agentCode: data.agentCode,
-          fullName: data.fullName ?? fullName,
-          role: data.role ?? role,
-          clusterId: data.clusterId ?? null,
-          centreId: data.centreId ?? null,
-          isActive: data.isActive ?? true,
-          mustChangePassword: data.mustChangePassword ?? true,
-          createdAt: data.createdAt ?? new Date().toISOString(),
+          id: createdId,
+          agentCode: createdCode,
+          fullName:
+            data.fullName ??
+            data.full_name ??
+            data.profile?.full_name ??
+            fullName,
+          role: (data.role ?? data.profile?.role ?? role) as AppRole,
+          clusterId:
+            data.clusterId ??
+            data.cluster_id ??
+            data.profile?.cluster_id ??
+            null,
+          centreId:
+            data.centreId ?? data.centre_id ?? data.profile?.centre_id ?? null,
+          isActive:
+            data.isActive ??
+            data.is_active ??
+            data.profile?.is_active ??
+            !["polling_agent", "backup_agent"].includes(role),
+          mustChangePassword:
+            data.mustChangePassword ??
+            data.must_change_password ??
+            data.profile?.must_change_password ??
+            true,
+          createdAt:
+            data.createdAt ??
+            data.created_at ??
+            data.profile?.created_at ??
+            new Date().toISOString(),
+          profile: data.profile,
         });
       }
     } catch {
@@ -118,107 +163,97 @@ export function CreateUserForm({
   }
 
   return (
-    <Card className="border-0 shadow-[0_12px_32px_-20px_rgba(11,18,32,0.45)]">
-      <h2
-        id="create-account-heading"
-        className="font-[family-name:var(--font-display)] text-xl font-semibold"
-      >
-        Create account
-      </h2>
-      <p className="mt-1 text-sm text-slate-600">
-        Pick a role — the agent code is assigned automatically and cannot be
-        changed.
-      </p>
-      <form
-        aria-labelledby="create-account-heading"
-        onSubmit={onSubmit}
-        className="mt-4 grid gap-4 md:grid-cols-2"
-      >
-        <label htmlFor="account-role" className="space-y-1 text-sm">
-          <span className="block font-medium">Role</span>
-          <select
-            id="account-role"
-            name="role"
-            className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base capitalize"
-            value={role}
-            onChange={(e) => setRole(e.target.value as AppRole)}
-          >
-            {allowedRoles.map((r) => (
-              <option key={r} value={r}>
-                {roleLabel(r)}
-              </option>
-            ))}
-          </select>
-        </label>
+    <form
+      aria-labelledby="create-account-heading"
+      onSubmit={onSubmit}
+      className="grid gap-4 sm:grid-cols-2"
+    >
+      <label htmlFor="account-role" className="space-y-1 text-sm">
+        <span className="block font-medium">Role</span>
+        <select
+          id="account-role"
+          name="role"
+          className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base capitalize"
+          value={role}
+          onChange={(e) => setRole(e.target.value as AppRole)}
+        >
+          {allowedRoles.map((r) => (
+            <option key={r} value={r}>
+              {roleLabel(r)}
+            </option>
+          ))}
+        </select>
+      </label>
 
-        <div className="space-y-1 text-sm">
-          <span className="block font-medium" id="agent-code-label">
-            Agent code{" "}
-            <span className="font-normal text-slate-500">(auto)</span>
-          </span>
-          <p
-            id="agent-code"
-            aria-labelledby="agent-code-label"
-            className="flex min-h-12 items-center rounded-xl border border-slate-200 bg-ndc-mist px-3 py-2 font-mono text-base tracking-wide text-ndc-black"
-          >
-            {codesLoaded ? agentCode : "…"}
-          </p>
+      <div className="space-y-1 text-sm">
+        <span className="block font-medium" id="agent-code-label">
+          Agent code <span className="font-normal text-slate-500">(auto)</span>
+        </span>
+        <p
+          id="agent-code"
+          aria-labelledby="agent-code-label"
+          className="flex min-h-12 items-center rounded-xl border border-white/50 bg-white/70 px-3 py-2 font-mono text-base tracking-wide text-ndc-black"
+        >
+          {codesLoaded ? agentCode : "…"}
+        </p>
           <p className="text-xs text-slate-500">
-            Next available code for this role. Not editable.
+            Random 3-digit code for this role. Not editable.
           </p>
-        </div>
+      </div>
 
-        <label htmlFor="full-name" className="space-y-1 text-sm">
-          <span className="block font-medium">Full name</span>
-          <input
-            id="full-name"
-            name="fullName"
-            autoComplete="name"
-            className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            required
-            minLength={2}
-            maxLength={120}
-          />
-        </label>
+      <label htmlFor="full-name" className="space-y-1 text-sm">
+        <span className="block font-medium">Full name</span>
+        <input
+          id="full-name"
+          name="fullName"
+          autoComplete="name"
+          className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          required
+          minLength={2}
+          maxLength={120}
+        />
+      </label>
 
-        <label htmlFor="temporary-password" className="space-y-1 text-sm">
-          <span className="block font-medium">Temporary password</span>
-          <PasswordInput
-            id="temporary-password"
-            name="password"
-            autoComplete="new-password"
-            className="min-h-12 px-3 py-2 text-base"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
-        </label>
+      <label htmlFor="temporary-password" className="space-y-1 text-sm">
+        <span className="block font-medium">Temporary password</span>
+        <PasswordInput
+          id="temporary-password"
+          name="password"
+          autoComplete="new-password"
+          className="min-h-12 px-3 py-2 text-base"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          minLength={8}
+        />
+      </label>
 
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2"
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+        {showCancel ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={loading}
+            onClick={onCancel}
           >
-            {error}
-          </p>
-        ) : null}
-        {message ? (
-          <p
-            role="status"
-            className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 md:col-span-2"
-          >
-            {message}
-          </p>
-        ) : null}
-        <div className="md:col-span-2">
-          <Button type="submit" disabled={loading || !codesLoaded}>
-            {loading ? "Creating…" : "Create account"}
+            Cancel
           </Button>
-        </div>
-      </form>
-    </Card>
+        ) : null}
+        <Button type="submit" disabled={loading || !codesLoaded}>
+          {loading ? "Creating…" : "Create account"}
+        </Button>
+      </div>
+    </form>
   );
 }

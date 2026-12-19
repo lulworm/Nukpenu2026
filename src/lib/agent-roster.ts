@@ -20,8 +20,25 @@ export const ROSTER_HEADERS = [
 
 export function parseRosterRole(raw: string): AppRole | null {
   const n = raw.trim().toLowerCase().replace(/\s+/g, " ");
-  if (n === "polling agent" || n === "polling_agent") return "polling_agent";
-  if (n === "backup agent" || n === "backup_agent") return "backup_agent";
+  if (
+    n === "polling agent" ||
+    n === "polling_agent" ||
+    n === "polling" ||
+    n === "main" ||
+    n === "main agent" ||
+    n === "main polling agent" ||
+    n === "pa"
+  ) {
+    return "polling_agent";
+  }
+  if (
+    n === "backup agent" ||
+    n === "backup_agent" ||
+    n === "backup" ||
+    n === "ba"
+  ) {
+    return "backup_agent";
+  }
   return null;
 }
 
@@ -35,9 +52,20 @@ export function normalizeAgentCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/\s+/g, "");
 }
 
+/** Store phones without spaces (e.g. "024 426 7320" → "0244267320"). */
 export function normalizePhone(raw: unknown): string | null {
-  if (raw == null) return null;
-  const s = String(raw).trim();
+  if (raw == null || raw === "") return null;
+  let s: string;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    // Excel often stores phones as numbers and drops a leading 0.
+    s = String(Math.trunc(raw));
+    if (/^\d{9}$/.test(s)) s = `0${s}`;
+  } else {
+    s = String(raw)
+      .replace(/[\s\u00a0\u2000-\u200b\u202f\u205f\u3000]+/g, "")
+      .replace(/[^\d+]/g, "");
+  }
+  s = s.trim();
   return s || null;
 }
 

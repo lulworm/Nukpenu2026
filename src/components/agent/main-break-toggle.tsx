@@ -18,8 +18,8 @@ export function MainBreakToggle({ hasCentre }: { hasCentre: boolean }) {
       <span>
         <span className="block font-semibold text-slate-900">On break</span>
         <span className="mt-0.5 block text-slate-600">
-          Check this so your backup agent can take over vote taps and counts.
-          Uncheck when you return.
+          Check this so your backup agent can start or end voting and collate
+          results. Uncheck when you return.
         </span>
       </span>
     </label>
